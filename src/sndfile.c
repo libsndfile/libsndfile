@@ -169,6 +169,7 @@ ErrorStruct SndfileErrors [] =
 	{	SFE_AIFF_UNKNOWN_CHUNK	, "Error in AIFF file, unknown chunk." },
 	{	SFE_AIFF_COMM_CHUNK_SIZE, "Error in AIFF file, bad 'COMM' chunk size." },
 	{	SFE_AIFF_BAD_COMM_CHUNK , "Error in AIFF file, bad 'COMM' chunk." },
+	{	SFE_AIFF_WAVE_B4_COMM	, "Error in AIFF file. 'wave' chunk found before 'COMM' chunk." },
 	{	SFE_AIFF_PEAK_B4_COMM	, "Error in AIFF file. 'PEAK' chunk found before 'COMM' chunk." },
 	{	SFE_AIFF_BAD_PEAK		, "Error in AIFF file. Bad 'PEAK' chunk." },
 	{	SFE_AIFF_NO_SSND		, "Error in AIFF file, bad 'SSND' chunk." },
@@ -650,6 +651,46 @@ sf_error_str (SNDFILE *sndfile, char *str, size_t maxlen)
 */
 
 int
+sf_interop_mode_check (const SF_INFO *info)
+{
+	if (info->interop_mode == SF_INTEROP_MODE_DEFAULT)
+		return 1 ;
+
+	/* Reject non-default interop modes for which no specific behavior is
+	** currently defined for the container format, in order to preserve
+	** the potential for meaningful future use.
+	*/
+	switch (SF_CONTAINER (info->format))
+	{	case SF_FORMAT_AIFF :
+			switch (info->interop_mode)
+			{	case SF_INTEROP_MODE_APPLE :
+				case SF_INTEROP_MODE_FLAC :
+					return 1 ;
+				}
+			break;
+		case SF_FORMAT_CAF :
+			/* Our serialization of CAF files requires no special directive
+			** to achieve interoperability with Apple systems.
+			** Handle an explicit request for that interopability as a no-op.
+			*/
+			if (info->interop_mode == SF_INTEROP_MODE_APPLE)
+				return 1 ;
+			break ;
+		case SF_FORMAT_FLAC :
+			/* Our serialization of flac files requires no special directive
+			** to achieve interoperability with the open source flac tool.
+			** Handle an explicit request for that interopability as a no-op.
+			*/
+			if (info->interop_mode == SF_INTEROP_MODE_FLAC)
+				return 1 ;
+			break ;
+		default : break ;
+		} ;
+
+	return 0 ;
+}
+
+int
 sf_format_check	(const SF_INFO *info)
 {	int	subformat, endian ;
 
@@ -665,6 +706,9 @@ sf_format_check	(const SF_INFO *info)
 		return 0 ;
 
 	if (info->samplerate < 0)
+		return 0 ;
+
+	if (sf_interop_mode_check (info) == 0)
 		return 0 ;
 
 	switch (SF_CONTAINER (info->format))
@@ -705,9 +749,24 @@ sf_format_check	(const SF_INFO *info)
 				break ;
 
 		case SF_FORMAT_AIFF :
-				/* AIFF does allow both endian-nesses for PCM data.*/
-				if (subformat == SF_FORMAT_PCM_16 || subformat == SF_FORMAT_PCM_24 || subformat == SF_FORMAT_PCM_32)
-					return 1 ;
+				/* AIFF allows endian-nesses for integer PCM data... */
+				if (subformat == SF_FORMAT_PCM_16 || subformat == SF_FORMAT_PCM_24 || subformat == SF_FORMAT_PCM_32) return 1 ;
+				if (info->interop_mode == SF_INTEROP_MODE_APPLE)
+				{	/* ...and also allows endian-nesses for double and
+					** float PCM, albeit only for SF_INTEROP_MODE_APPLE.
+					*/
+					if (subformat == SF_FORMAT_FLOAT || subformat == SF_FORMAT_DOUBLE)
+						return 1 ;
+
+					/* For subformats that can be carried in both AIFF
+					** and AIFC, aiff.c treats SF_ENDIAN_BIG as a signal
+					** to write AIFC instead of AIFF. Permit this for
+					** SF_FORMAT_PCM_S8 also when Apple interoperability
+					** is desired.
+					*/
+					if (subformat == SF_FORMAT_PCM_S8 && endian == SF_ENDIAN_BIG)
+						return 1 ;
+					}
 				/* For other encodings reject any endian-ness setting. */
 				if (endian != 0)
 					return 0 ;
