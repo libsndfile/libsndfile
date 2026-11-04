@@ -62,7 +62,7 @@ static const char *	vorbiscomment_lookup_name (int id) ;
 
 static inline size_t read_32bit_size_t (const unsigned char * ptr)
 {	/* Read a 32 bit positive value from the provided pointer. */
-	return LE2H_32_PTR (ptr) & 0x7fffffff ;
+	return psf_get_le32 (ptr, 0) & 0x7fffffff ;
 } /* read_32bit_size_t */
 
 /*-----------------------------------------------------------------------------------------------
