@@ -328,7 +328,7 @@ int32_t dyn_decomp (AGParamRecPtr params, BitBuffer * bitstream, int32_t * pc, i
 
 		zmode = 0 ;
 
-		if (((mb << MMULSHIFT) < QB) && (c < (uint32_t) numSamples))
+		if ((mb < (QB >> MMULSHIFT)) && (c < (uint32_t) numSamples))
 		{
 			zmode = 1 ;
 			k = lead (mb) - BITOFF + ((mb + MOFF) >> MDENSHIFT) ;
