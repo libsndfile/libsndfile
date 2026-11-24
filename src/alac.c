@@ -168,7 +168,8 @@ alac_close	(SF_PRIVATE *psf)
 
 	plac = psf->codec_data ;
 
-	if (psf->file.mode == SFM_WRITE)
+	/* This also runs when alac_writer_init () failed to allocate pakt_info. */
+	if (psf->file.mode == SFM_WRITE && plac->pakt_info != NULL)
 	{	ALAC_ENCODER *penc = &plac->u.encoder ;
 		SF_CHUNK_INFO chunk_info ;
 		sf_count_t readcount ;
@@ -350,7 +351,8 @@ alac_writer_init (SF_PRIVATE *psf)
 
 	plac->frames_per_block = ALAC_FRAME_LENGTH ;
 
-	plac->pakt_info = alac_pakt_alloc (2000) ;
+	if ((plac->pakt_info = alac_pakt_alloc (2000)) == NULL)
+		return SFE_MALLOC_FAILED ;
 
 	if ((plac->enctmp = psf_open_tmpfile (plac->enctmpname, sizeof (plac->enctmpname))) == NULL)
 	{	psf_log_printf (psf, "Error : Failed to open temp file '%s' : %s\n", plac->enctmpname, strerror (errno)) ;
@@ -848,6 +850,10 @@ alac_pakt_read_decode (SF_PRIVATE * psf, uint32_t UNUSED (pakt_offset))
 		chunk_iterator = psf->next_chunk_iterator (psf, chunk_iterator) ;
 
 	info = alac_pakt_alloc (pakt_size / 4) ;
+	if (info == NULL)
+	{	free (pakt_data) ;
+		return NULL ;
+		} ;
 
 	/* Start at 24 bytes in, skipping over the 'pakt' chunks header. */
 	for (bcount = 24 ; bcount < pakt_size && value != 0 ; )
