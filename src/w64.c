@@ -400,9 +400,16 @@ w64_read_header	(SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 
 	switch (format)
 	{	case WAVE_FORMAT_PCM :
-		case WAVE_FORMAT_EXTENSIBLE :
-					/* extensible might be FLOAT, MULAW, etc as well! */
 					psf->sf.format = SF_FORMAT_W64 | u_bitwidth_to_subformat (psf->bytewidth * 8) ;
+					break ;
+
+		case WAVE_FORMAT_EXTENSIBLE :
+					/* wavlike_read_fmt_chunk () has set the codec from the subformat GUID. */
+					psf->sf.format = SF_FORMAT_W64 | SF_CODEC (psf->sf.format) ;
+					if (SF_CODEC (psf->sf.format) == SF_FORMAT_MS_ADPCM)
+					{	*blockalign = wav_fmt->msadpcm.blockalign ;
+						*framesperblock = wav_fmt->msadpcm.samplesperblock ;
+						} ;
 					break ;
 
 		case WAVE_FORMAT_MULAW :

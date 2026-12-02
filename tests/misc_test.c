@@ -51,6 +51,7 @@ static void	zero_data_test (const char *filename, int format) ;
 static void	filesystem_full_test (int format) ;
 static void	permission_test (const char *filename, int typemajor) ;
 static void	wavex_amb_test (const char *filename) ;
+static void	w64_extensible_test (const char *filename, int guid_field1, int bitwidth, int expected_format) ;
 static void rf64_downgrade_test (const char *filename) ;
 static void rf64_long_file_downgrade_test (const char *filename) ;
 
@@ -138,6 +139,11 @@ main (int argc, char *argv [])
 	{	zero_data_test ("zerolen.w64", SF_FORMAT_W64 | SF_FORMAT_PCM_16) ;
 		filesystem_full_test (SF_FORMAT_W64 | SF_FORMAT_PCM_16) ;
 		permission_test ("readonly.w64", SF_FORMAT_W64) ;
+		w64_extensible_test ("extensible_float.w64", 3, 32, SF_FORMAT_W64 | SF_FORMAT_FLOAT) ;
+		w64_extensible_test ("extensible_double.w64", 3, 64, SF_FORMAT_W64 | SF_FORMAT_DOUBLE) ;
+		w64_extensible_test ("extensible_pcm.w64", 1, 32, SF_FORMAT_W64 | SF_FORMAT_PCM_32) ;
+		w64_extensible_test ("extensible_alaw.w64", 6, 8, SF_FORMAT_W64 | SF_FORMAT_ALAW) ;
+		w64_extensible_test ("extensible_ulaw.w64", 7, 8, SF_FORMAT_W64 | SF_FORMAT_ULAW) ;
 		test_count++ ;
 		} ;
 
@@ -422,6 +428,127 @@ wavex_amb_test (const char *filename)
 	unlink (filename) ;
 	puts ("ok") ;
 } /* wavex_amb_test */
+
+static void
+put_le_bytes (unsigned char *buf, uint64_t value, int count)
+{	int k ;
+
+	for (k = 0 ; k < count ; k++)
+		buf [k] = (unsigned char) (value >> (8 * k)) ;
+} /* put_le_bytes */
+
+/*
+**	Write a W64 file with a WAVE_FORMAT_EXTENSIBLE fmt chunk by hand (the
+**	W64 writer never produces one) and check that the codec selected by the
+**	subformat GUID survives the W64 header parsing.
+*/
+static void
+w64_extensible_test (const char *filename, int guid_field1, int bitwidth, int expected_format)
+{	static const unsigned char riff_guid [16] =
+	{	'r', 'i', 'f', 'f', 0x2E, 0x91, 0xCF, 0x11, 0xA5, 0xD6, 0x28, 0xDB, 0x04, 0xC1, 0x00, 0x00
+		} ;
+	static const unsigned char wave_guid [16] =
+	{	'w', 'a', 'v', 'e', 0xF3, 0xAC, 0xD3, 0x11, 0x8C, 0xD1, 0x00, 0xC0, 0x4F, 0x8E, 0xDB, 0x8A
+		} ;
+	static const unsigned char fmt_guid [16] =
+	{	'f', 'm', 't', ' ', 0xF3, 0xAC, 0xD3, 0x11, 0x8C, 0xD1, 0x00, 0xC0, 0x4F, 0x8E, 0xDB, 0x8A
+		} ;
+	static const unsigned char data_guid [16] =
+	{	'd', 'a', 't', 'a', 0xF3, 0xAC, 0xD3, 0x11, 0x8C, 0xD1, 0x00, 0xC0, 0x4F, 0x8E, 0xDB, 0x8A
+		} ;
+	static const unsigned char guid_tail [12] =
+	{	0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71
+		} ;
+	static const double expected [2] = { 1.0, -0.5 } ;
+
+	unsigned char buffer [256], *ptr ;
+	double		input [2] ;
+	SNDFILE		*file ;
+	SF_INFO		sfinfo ;
+	FILE		*fout ;
+	int			bytewidth, frames, datalen, padded, k ;
+
+	print_test_name (__func__, filename) ;
+
+	bytewidth = bitwidth / 8 ;
+	/*
+	**	A-law and u-law take the data length from the end of the file, so
+	**	use 8 frames for them to make the data chunk need no padding.
+	*/
+	frames = (bytewidth == 1) ? 8 : 2 ;
+	datalen = frames * bytewidth ;
+	padded = (datalen + 7) & ~7 ;
+
+	memset (buffer, 0, sizeof (buffer)) ;
+	ptr = buffer ;
+
+	memcpy (ptr, riff_guid, 16) ;
+	put_le_bytes (ptr + 16, 40 + 64 + 24 + padded, 8) ;
+	memcpy (ptr + 24, wave_guid, 16) ;
+	ptr += 40 ;
+
+	/* fmt chunk: 24 byte chunk header and 40 byte WAVEFORMATEXTENSIBLE. */
+	memcpy (ptr, fmt_guid, 16) ;
+	put_le_bytes (ptr + 16, 24 + 40, 8) ;
+	put_le_bytes (ptr + 24, 0xFFFE, 2) ;			/* WAVE_FORMAT_EXTENSIBLE */
+	put_le_bytes (ptr + 26, 1, 2) ;					/* channels */
+	put_le_bytes (ptr + 28, 96000, 4) ;				/* samplerate */
+	put_le_bytes (ptr + 32, 96000 * bytewidth, 4) ;	/* bytes per second */
+	put_le_bytes (ptr + 36, bytewidth, 2) ;			/* block align */
+	put_le_bytes (ptr + 38, bitwidth, 2) ;			/* bits per sample */
+	put_le_bytes (ptr + 40, 22, 2) ;				/* extra bytes */
+	put_le_bytes (ptr + 42, bitwidth, 2) ;			/* valid bits */
+	put_le_bytes (ptr + 44, 4, 4) ;					/* channel mask: front center */
+	put_le_bytes (ptr + 48, guid_field1, 4) ;		/* subformat GUID: 1 PCM, 3 float, 6 A-law, 7 u-law */
+	memcpy (ptr + 52, guid_tail, 12) ;
+	ptr += 64 ;
+
+	/* data chunk; as IEEE float the samples are 1.0 and -0.5. */
+	memcpy (ptr, data_guid, 16) ;
+	put_le_bytes (ptr + 16, 24 + datalen, 8) ;
+	ptr += 24 ;
+	switch (bitwidth)
+	{	case 32 :
+			put_le_bytes (ptr, 0x3F800000, 4) ;
+			put_le_bytes (ptr + 4, 0xBF000000, 4) ;
+			break ;
+		case 64 :
+			put_le_bytes (ptr, 0x3FF0000000000000ULL, 8) ;
+			put_le_bytes (ptr + 8, 0xBFE0000000000000ULL, 8) ;
+			break ;
+		default :
+			/* A-law and u-law: only the format and frame count are checked. */
+			memset (ptr, 0x55, datalen) ;
+			break ;
+		} ;
+	ptr += padded ;
+
+	if ((fout = fopen (filename, "wb")) == NULL)
+	{	printf ("\n\nLine %d: fopen (%s) failed.\n", __LINE__, filename) ;
+		exit (1) ;
+		} ;
+	exit_if_true (fwrite (buffer, 1, ptr - buffer, fout) != (size_t) (ptr - buffer), "\n\nLine %d: fwrite failed.\n", __LINE__) ;
+	fclose (fout) ;
+
+	sf_info_clear (&sfinfo) ;
+	file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_TRUE, __LINE__) ;
+
+	exit_if_true (sfinfo.format != expected_format,
+		"\n\nLine %d: Format should be 0x%08x but is 0x%08x.\n", __LINE__, expected_format, sfinfo.format) ;
+	exit_if_true (sfinfo.frames != frames, "\n\nLine %d: Frame count should be %d but is %d.\n", __LINE__, frames, (int) sfinfo.frames) ;
+	exit_if_true (sfinfo.channels != 1, "\n\nLine %d: Channel count should be 1.\n", __LINE__) ;
+
+	test_readf_double_or_die (file, 0, input, 2, __LINE__) ;
+	sf_close (file) ;
+
+	if (guid_field1 == 3)
+		for (k = 0 ; k < 2 ; k++)
+			exit_if_true (input [k] != expected [k],
+				"\n\nLine %d: Sample %d should be %f but is %f.\n", __LINE__, k, expected [k], input [k]) ;
+
+	puts ("ok") ;
+	unlink (filename) ;
+} /* w64_extensible_test */
 
 static void
 rf64_downgrade_test (const char *filename)
