@@ -130,11 +130,17 @@ int
 mpeg_open (SF_PRIVATE *psf)
 {	int error ;
 
+	/* A raw MPEG stream is all audio data, so fix the data offset before
+	** initialising the decoder. mpeg_decoder_init () uses psf->dataoffset
+	** when rewinding the buffered header on pipe input; the initialiser's
+	** default of -1 would set the header index to -1.
+	*/
+	psf->dataoffset = 0 ;
+
 	/* Choose variable bitrate mode by default for standalone files.*/
 	if ((error = mpeg_init (psf, SF_BITRATE_MODE_VARIABLE, SF_TRUE)))
 		return error ;
 
-	psf->dataoffset = 0 ;
 	psf->command = mpeg_command ;
 
 	if (psf->filelength != SF_COUNT_MAX)
