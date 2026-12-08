@@ -263,6 +263,12 @@ float32_be_read (const unsigned char *cptr)
 	if (! (exponent || mantissa))
 		return 0.0 ;
 
+	if (exponent == 0xFF)
+	{	/* Maximal exponent: an infinity, or a NaN when the mantissa is set. */
+		fvalue = mantissa ? (float) NAN : (float) INFINITY ;
+		return copysignf (fvalue, negative ? -1.0f : 1.0f) ;
+		} ;
+
 	mantissa |= 0x800000 ;
 	exponent = exponent ? exponent - 127 : 0 ;
 
@@ -291,6 +297,12 @@ float32_le_read (const unsigned char *cptr)
 	if (! (exponent || mantissa))
 		return 0.0 ;
 
+	if (exponent == 0xFF)
+	{	/* Maximal exponent: an infinity, or a NaN when the mantissa is set. */
+		fvalue = mantissa ? (float) NAN : (float) INFINITY ;
+		return copysignf (fvalue, negative ? -1.0f : 1.0f) ;
+		} ;
+
 	mantissa |= 0x800000 ;
 	exponent = exponent ? exponent - 127 : 0 ;
 
@@ -316,17 +328,28 @@ float32_le_write (float in, unsigned char *out)
 	if (fabs (in) < 1e-30)
 		return ;
 
-	if (in < 0.0)
+	if (signbit (in))
 	{	in *= -1.0 ;
 		negative = 1 ;
 		} ;
 
-	in = frexp (in, &exponent) ;
+	if (! isfinite (in))
+	{	/*
+		**	frexp () leaves the exponent unspecified for an infinity or a NaN and
+		**	the scaled value stays non-finite, so the conversion below would be out
+		**	of range. Write the IEEE encoding for the value instead.
+		*/
+		exponent = 0xFF ;
+		mantissa = isnan (in) ? 0x400000 : 0 ;
+		}
+	else
+	{	in = frexp (in, &exponent) ;
 
-	exponent += 126 ;
+		exponent += 126 ;
 
-	in *= (float) 0x1000000 ;
-	mantissa = (((int) in) & 0x7FFFFF) ;
+		in *= (float) 0x1000000 ;
+		mantissa = (((int) in) & 0x7FFFFF) ;
+		} ;
 
 	if (negative)
 		out [3] |= 0x80 ;
@@ -351,17 +374,28 @@ float32_be_write (float in, unsigned char *out)
 	if (fabs (in) < 1e-30)
 		return ;
 
-	if (in < 0.0)
+	if (signbit (in))
 	{	in *= -1.0 ;
 		negative = 1 ;
 		} ;
 
-	in = frexp (in, &exponent) ;
+	if (! isfinite (in))
+	{	/*
+		**	frexp () leaves the exponent unspecified for an infinity or a NaN and
+		**	the scaled value stays non-finite, so the conversion below would be out
+		**	of range. Write the IEEE encoding for the value instead.
+		*/
+		exponent = 0xFF ;
+		mantissa = isnan (in) ? 0x400000 : 0 ;
+		}
+	else
+	{	in = frexp (in, &exponent) ;
 
-	exponent += 126 ;
+		exponent += 126 ;
 
-	in *= (float) 0x1000000 ;
-	mantissa = (((int) in) & 0x7FFFFF) ;
+		in *= (float) 0x1000000 ;
+		mantissa = (((int) in) & 0x7FFFFF) ;
+		} ;
 
 	if (negative)
 		out [0] |= 0x80 ;
