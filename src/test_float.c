@@ -71,6 +71,75 @@ test_float_convert (void)
 	puts ("ok") ;
 } /* test_float_convert */
 
+static int
+nonfinite_equal (float a, float b)
+{	if (signbit (a) != signbit (b))
+		return 0 ;
+
+	if (isnan (a) || isnan (b))
+		return isnan (a) && isnan (b) ;
+
+	return a == b ;
+} /* nonfinite_equal */
+
+void
+test_float_nonfinite (void)
+{	const struct
+	{	float value ;
+		unsigned char le [4] ;
+		unsigned char be [4] ;
+	} data [] =
+	{	{	INFINITY,			{ 0x00, 0x00, 0x80, 0x7F },	{ 0x7F, 0x80, 0x00, 0x00 } },
+		{	-INFINITY,			{ 0x00, 0x00, 0x80, 0xFF },	{ 0xFF, 0x80, 0x00, 0x00 } },
+		{	copysignf (NAN, 1.0f),		{ 0x00, 0x00, 0xC0, 0x7F },	{ 0x7F, 0xC0, 0x00, 0x00 } },
+		{	copysignf (NAN, -1.0f),		{ 0x00, 0x00, 0xC0, 0xFF },	{ 0xFF, 0xC0, 0x00, 0x00 } },
+		} ;
+
+	int k ;
+
+	print_test_name (__func__) ;
+
+	for (k = 0 ; k < ARRAY_LEN (data) ; k++)
+	{	unsigned char bytes [4] ;
+		float test ;
+
+		float32_le_write (data [k].value, bytes) ;
+
+		if (memcmp (bytes, data [k].le, sizeof (bytes)) != 0)
+		{	printf ("\n\nLine %d : Test %d, little endian bytes %02X %02X %02X %02X, expected %02X %02X %02X %02X.\n\n", __LINE__, k,
+				bytes [0], bytes [1], bytes [2], bytes [3],
+				data [k].le [0], data [k].le [1], data [k].le [2], data [k].le [3]) ;
+			exit (1) ;
+			} ;
+
+		test = float32_le_read (bytes) ;
+
+		if (! nonfinite_equal (test, data [k].value))
+		{	printf ("\n\nLine %d : Test %d, little endian error %.15g -> %.15g.\n\n", __LINE__, k, data [k].value, test) ;
+			exit (1) ;
+			} ;
+
+		float32_be_write (data [k].value, bytes) ;
+
+		if (memcmp (bytes, data [k].be, sizeof (bytes)) != 0)
+		{	printf ("\n\nLine %d : Test %d, big endian bytes %02X %02X %02X %02X, expected %02X %02X %02X %02X.\n\n", __LINE__, k,
+				bytes [0], bytes [1], bytes [2], bytes [3],
+				data [k].be [0], data [k].be [1], data [k].be [2], data [k].be [3]) ;
+			exit (1) ;
+			} ;
+
+		test = float32_be_read (bytes) ;
+
+		if (! nonfinite_equal (test, data [k].value))
+		{	printf ("\n\nLine %d : Test %d, big endian error %.15g -> %.15g.\n\n", __LINE__, k, data [k].value, test) ;
+			exit (1) ;
+			} ;
+
+		} ;
+
+	puts ("ok") ;
+} /* test_float_nonfinite */
+
 void
 test_double_convert (void)
 {	static double data [] =
