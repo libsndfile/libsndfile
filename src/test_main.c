@@ -50,6 +50,7 @@ main (void)
 	test_conversions () ;
 	test_endswap () ;
 	test_float_convert () ;
+	test_float_nonfinite () ;
 	test_double_convert () ;
 
 	test_log_printf () ;

@@ -321,12 +321,23 @@ float32_le_write (float in, unsigned char *out)
 		negative = 1 ;
 		} ;
 
-	in = frexp (in, &exponent) ;
+	if (! isfinite (in))
+	{	/*
+		**	frexp () leaves the exponent unspecified for an infinity or a NaN and
+		**	the scaled value stays non-finite, so the conversion below would be out
+		**	of range. Write the IEEE encoding for the value instead.
+		*/
+		exponent = 255 ;
+		mantissa = isnan (in) ? 0x400000 : 0 ;
+		}
+	else
+	{	in = frexp (in, &exponent) ;
 
-	exponent += 126 ;
+		exponent += 126 ;
 
-	in *= (float) 0x1000000 ;
-	mantissa = (((int) in) & 0x7FFFFF) ;
+		in *= (float) 0x1000000 ;
+		mantissa = (((int) in) & 0x7FFFFF) ;
+		} ;
 
 	if (negative)
 		out [3] |= 0x80 ;
@@ -356,12 +367,23 @@ float32_be_write (float in, unsigned char *out)
 		negative = 1 ;
 		} ;
 
-	in = frexp (in, &exponent) ;
+	if (! isfinite (in))
+	{	/*
+		**	frexp () leaves the exponent unspecified for an infinity or a NaN and
+		**	the scaled value stays non-finite, so the conversion below would be out
+		**	of range. Write the IEEE encoding for the value instead.
+		*/
+		exponent = 255 ;
+		mantissa = isnan (in) ? 0x400000 : 0 ;
+		}
+	else
+	{	in = frexp (in, &exponent) ;
 
-	exponent += 126 ;
+		exponent += 126 ;
 
-	in *= (float) 0x1000000 ;
-	mantissa = (((int) in) & 0x7FFFFF) ;
+		in *= (float) 0x1000000 ;
+		mantissa = (((int) in) & 0x7FFFFF) ;
+		} ;
 
 	if (negative)
 		out [0] |= 0x80 ;
