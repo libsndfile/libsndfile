@@ -31,6 +31,7 @@ void test_binheader_writef (void) ;
 void test_file_io (void) ;
 
 void test_float_convert (void) ;
+void test_float_nonfinite (void) ;
 void test_double_convert (void) ;
 
 void test_audio_detect (void) ;

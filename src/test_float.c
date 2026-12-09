@@ -72,6 +72,39 @@ test_float_convert (void)
 } /* test_float_convert */
 
 void
+test_float_nonfinite (void)
+{	static float data [] = { INFINITY, -INFINITY } ;
+
+	int k ;
+
+	print_test_name (__func__) ;
+
+	for (k = 0 ; k < ARRAY_LEN (data) ; k++)
+	{	unsigned char bytes [4] ;
+		float test ;
+
+		float32_le_write (data [k], bytes) ;
+		test = float32_le_read (bytes) ;
+
+		if (test != data [k])
+		{	printf ("\n\nLine %d : Test %d, little endian error %.15g -> %.15g.\n\n", __LINE__, k, data [k], test) ;
+			exit (1) ;
+			} ;
+
+		float32_be_write (data [k], bytes) ;
+		test = float32_be_read (bytes) ;
+
+		if (test != data [k])
+		{	printf ("\n\nLine %d : Test %d, big endian error %.15g -> %.15g.\n\n", __LINE__, k, data [k], test) ;
+			exit (1) ;
+			} ;
+
+		} ;
+
+	puts ("ok") ;
+} /* test_float_nonfinite */
+
+void
 test_double_convert (void)
 {	static double data [] =
 	{	0.0, 1.0, -1.0, 1.0 * M_PI, -1.0 * M_PI,
