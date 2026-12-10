@@ -357,6 +357,7 @@ int sf_error (SNDFILE *sndfile) ;
 ```
 
 This function returns the current error number for the given SNDFILE.
+If sf_open() fails, pass NULL to sf_error() to retrieve the error number.
 
 The error number may be one of the following:
 
@@ -371,16 +372,16 @@ The error number may be one of the following:
 or any one of many other internal error values.
 Applications should only test the return value against error values defined in
 \<sndfile.h\>; as the internal error values are subject to change at any time.
-For errors not in the above list, the function sf_error_number() can be used to
-convert it to an error string.
 
 ```c
 const char* sf_strerror     (SNDFILE *sndfile) ;
 const char* sf_error_number (int errnum) ;
 ```
 
-The error functions sf_strerror () and sf_error_number () convert the library's
-internal error enumerations into text strings.
+Use sf_error_number() to convert any error number returned by sf_error() to a
+string, including the values in the table above. Use sf_strerror() to get the
+current error message directly from the SNDFILE, or pass NULL after sf_open()
+fails.
 
 ```c
 int sf_perror    (SNDFILE *sndfile) ;
