@@ -221,7 +221,9 @@ When sf_close() is called, the file descriptor is only closed if the
 
 On success, the sf_open_fd() function returns a non-NULL pointer which should be
 passed as the first parameter to all subsequent libsndfile calls dealing with
-that audio file. On fail, the sf_open_fd() function returns a NULL pointer.
+that audio file. On fail, the sf_open_fd() function returns a NULL pointer. An
+explanation of the error can be obtained by passing NULL to
+[**sf_strerror**()](#error).
 
 ### Virtual File Open Function {#open_virtual}
 
@@ -357,6 +359,10 @@ int sf_error (SNDFILE *sndfile) ;
 ```
 
 This function returns the current error number for the given SNDFILE.
+If an sf_open*() function fails, pass NULL to sf_error() to retrieve the error
+number. This is a single process-wide value, not one per thread: read it right
+after the failed call, because other calls, including opens in other threads,
+may overwrite it. sf_error() and sf_strerror() only read it.
 
 The error number may be one of the following:
 
@@ -371,16 +377,17 @@ The error number may be one of the following:
 or any one of many other internal error values.
 Applications should only test the return value against error values defined in
 \<sndfile.h\>; as the internal error values are subject to change at any time.
-For errors not in the above list, the function sf_error_number() can be used to
-convert it to an error string.
 
 ```c
 const char* sf_strerror     (SNDFILE *sndfile) ;
 const char* sf_error_number (int errnum) ;
 ```
 
-The error functions sf_strerror () and sf_error_number () convert the library's
-internal error enumerations into text strings.
+Use sf_strerror() to get the current error message for a given SNDFILE, or pass
+NULL after an sf_open*() function fails. sf_error_number() converts any error
+number returned by sf_error() to a string, including the values in the table
+above, but for SF_ERR_SYSTEM it can't include the system's reason, which
+sf_strerror() does.
 
 ```c
 int sf_perror    (SNDFILE *sndfile) ;
