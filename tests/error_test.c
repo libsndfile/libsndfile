@@ -467,6 +467,48 @@ bad_header_samplerate_test (void)
 	puts ("ok") ;
 } /* bad_header_samplerate_test */
 
+static void
+caf_zero_channels_test (void)
+{	/* With 0 channels, 0 bytes per packet still matches 2 * channels, so this
+	** decodes as PCM_16 and the open only fails after the close callback is
+	** installed. That callback rewrites the header in SFM_RDWR mode, dividing
+	** by bytewidth * channels.
+	*/
+	static const unsigned char caf_data [72] =
+	{	0x63, 0x61, 0x66, 0x66, 0x00, 0x01, 0x00, 0x00, 0x64, 0x65, 0x73, 0x63,	/* caff, version 1, flags 0, desc */
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x40, 0xE5, 0x88, 0x80,	/* desc size 32, 44100.0 */
+		0x00, 0x00, 0x00, 0x00, 0x6C, 0x70, 0x63, 0x6D, 0x00, 0x00, 0x00, 0x00,	/* lpcm, format flags 0 */
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,	/* bytes / packet 0, frames / packet 1, channels 0 */
+		0x00, 0x00, 0x00, 0x10, 0x64, 0x61, 0x74, 0x61, 0x00, 0x00, 0x00, 0x00,	/* bits / channel 16, data */
+		0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,	/* data size 8, edit 0, 4 bytes audio */
+		} ;
+	const char	*filename = "zero_channels.caf" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+	int			k ;
+
+	print_test_name (__func__, "") ;
+
+	dump_data_to_file (filename, caf_data, sizeof (caf_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_RDWR, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_RDWR) with zero channels should have failed.\n",
+		__LINE__, filename
+		) ;
+
+	k = sf_error (NULL) ;
+	exit_if_true (k != SF_ERR_MALFORMED_FILE,
+		"\n\nLine %d : error (%d) should have been SF_ERR_MALFORMED_FILE (%d).\n",
+		__LINE__, k, SF_ERR_MALFORMED_FILE
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* caf_zero_channels_test */
+
 /*
 **	CAF/ALAC files from issue #1202, cut down to the start of their audio
 **	data. Their magic cookie has kb 0, which made the entropy decoder shift
@@ -853,6 +895,7 @@ main (void)
 
 	zero_samplerate_write_test () ;
 	bad_header_samplerate_test () ;
+	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 
 	return 0 ;
