@@ -588,8 +588,8 @@ typedef	struct SF_VIRTUAL_IO SF_VIRTUAL_IO ;
 
 
 /* Open the specified file for read, write or both. On error, this will
-** return a NULL pointer. To find the error number, pass a NULL SNDFILE
-** to sf_strerror ().
+** return a NULL pointer. Pass a NULL SNDFILE to sf_error () for the error
+** number or to sf_strerror () for the message.
 ** All calls to sf_open() should be matched with a call to sf_close().
 */
 
@@ -602,8 +602,8 @@ SNDFILE* 	sf_open		(const char *path, int mode, SF_INFO *sfinfo) ;
 ** When passed a descriptor like this, the library will assume that the start
 ** of file header is at the current file offset. This allows sound files within
 ** larger container files to be read and/or written.
-** On error, this will return a NULL pointer. To find the error number, pass a
-** NULL SNDFILE to sf_strerror ().
+** On error, this will return a NULL pointer. Pass a NULL SNDFILE to sf_error ()
+** for the error number or to sf_strerror () for the message.
 ** All calls to sf_open_fd() should be matched with a call to sf_close().
 
 */
@@ -614,7 +614,7 @@ SNDFILE* 	sf_open_virtual	(SF_VIRTUAL_IO *sfvirtual, int mode, SF_INFO *sfinfo, 
 
 
 /* sf_error () returns a error number which can be translated to a text
-** string using sf_error_number().
+** string using sf_error_number(). Pass a NULL SNDFILE after a failed open.
 */
 
 int		sf_error		(SNDFILE *sndfile) ;
