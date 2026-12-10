@@ -175,6 +175,7 @@ ErrorStruct SndfileErrors [] =
 	{	SFE_AIFF_NO_SSND		, "Error in AIFF file, bad 'SSND' chunk." },
 	{	SFE_AIFF_NO_DATA		, "Error in AIFF file, no sound data." },
 	{	SFE_AIFF_RW_SSND_NOT_LAST, "Error in AIFF file, RDWR only possible if SSND chunk at end of file." },
+	{	SFE_AIFF_RW_PEAK_CHUNK	, "Error in AIFF file, RDWR not possible with inconsistent PEAK chunk." },
 
 	{	SFE_AU_UNKNOWN_FORMAT	, "Error in AU file, unknown format." },
 	{	SFE_AU_NO_DOTSND		, "Error in AU file, missing '.snd' or 'dns.' marker." },
