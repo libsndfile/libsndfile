@@ -416,6 +416,7 @@ if (ENABLE_COMPATIBLE_LIBSNDFILE_NAME)
 	else ()
 		set_target_properties (sndfile PROPERTIES
 			RUNTIME_OUTPUT_NAME "libsndfile-1"
+			ARCHIVE_OUTPUT_NAME "libsndfile-1"
 			)
 	endif ()
 endif ()
