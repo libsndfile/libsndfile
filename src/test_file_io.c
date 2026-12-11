@@ -30,6 +30,7 @@
 #include <string.h>
 #include <errno.h>
 #include <inttypes.h>
+#include <sys/stat.h>
 
 #include "common.h"
 
@@ -40,6 +41,7 @@ static void make_data (int *data, int len, int seed) ;
 static void file_open_test (const char *filename) ;
 static void file_read_write_test (const char *filename) ;
 static void file_truncate_test (const char *filename) ;
+static void tmpfile_open_test (void) ;
 
 static void test_open_or_die (SF_PRIVATE *psf, int linenum) ;
 static void test_close_or_die (SF_PRIVATE *psf, int linenum) ;
@@ -328,6 +330,41 @@ file_truncate_test (const char *filename)
 } /* file_truncate_test */
 
 static void
+tmpfile_open_test (void)
+{	char fname [512] ;
+	FILE *file ;
+
+	print_test_name ("Testing tmpfile open") ;
+
+	if ((file = psf_open_tmpfile (fname, sizeof (fname))) == NULL)
+	{	printf ("\n\nLine %d: psf_open_tmpfile failed (%d) : %s\n\n", __LINE__, errno, strerror (errno)) ;
+		exit (1) ;
+		} ;
+
+#if (OS_IS_WIN32 == 0)
+	/* The encoder stages the whole audio stream here, so nobody else gets to read it. */
+	{	struct stat buf ;
+
+		if (stat (fname, &buf) != 0)
+		{	printf ("\n\nLine %d: stat (\"%s\") failed (%d) : %s\n\n", __LINE__, fname, errno, strerror (errno)) ;
+			exit (1) ;
+			} ;
+
+		if ((buf.st_mode & (S_IRWXG | S_IRWXO)) != 0)
+		{	printf ("\n\nLine %d: mode of '%s' is 0%o (should allow no group or other access).\n\n",
+				__LINE__, fname, (unsigned) (buf.st_mode & 07777)) ;
+			exit (1) ;
+			} ;
+		} ;
+#endif
+
+	fclose (file) ;
+	remove (fname) ;
+
+	puts ("ok") ;
+} /* tmpfile_open_test */
+
+static void
 file_seek_with_offset_test (const char *filename)
 {	SF_PRIVATE sf_data, *psf ;
 	sf_count_t real_end ;
@@ -486,6 +523,7 @@ test_file_io (void)
 	file_read_write_test	(filename) ;
 	file_seek_with_offset_test (filename) ;
 	file_truncate_test (filename) ;
+	tmpfile_open_test () ;
 
 	unlink (filename) ;
 } /* main */

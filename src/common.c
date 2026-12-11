@@ -18,6 +18,7 @@
 
 /* - strnlen() in <string.h>
  * - gmtime_r() in <time.h>
+ * - open() in <fcntl.h>, fdopen() in <stdio.h>, close() in <unistd.h>
  */
 #ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
@@ -28,6 +29,8 @@
 #include <limits.h>
 #include <stdarg.h>
 #include <string.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #if HAVE_UNISTD_H
 #include <unistd.h>
 #else
@@ -1856,10 +1859,43 @@ psf_d2i_clip_array (const double *src, int *dest, int count, int normalize)
 	return ;
 } /* psf_d2i_clip_array */
 
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+
+/*
+**	O_NOFOLLOW is POSIX.1-2008 and missing on windows. Where it is absent
+**	the O_EXCL below is still what refuses a path somebody else created.
+*/
+#ifndef O_NOFOLLOW
+#define O_NOFOLLOW 0
+#endif
+
+#define	TMPFILE_NAME_TRIES	10
+
+/*
+**	The name below is guessable, so create the file rather than open it and
+**	keep the audio staged in it readable by its owner only.
+*/
+static FILE *
+psf_create_tmpfile (const char * fname)
+{	FILE * file ;
+	int fd ;
+
+	if ((fd = open (fname, O_RDWR | O_CREAT | O_EXCL | O_BINARY | O_NOFOLLOW, S_IRUSR | S_IWUSR)) < 0)
+		return NULL ;
+
+	if ((file = fdopen (fd, "wb+")) == NULL)
+		close (fd) ;
+
+	return file ;
+} /* psf_create_tmpfile */
+
 FILE *
 psf_open_tmpfile (char * fname, size_t fnamelen)
 {	const char * tmpdir ;
 	FILE * file ;
+	int k ;
 
 	if (OS_IS_WIN32)
 		tmpdir = getenv ("TEMP") ;
@@ -1869,14 +1905,18 @@ psf_open_tmpfile (char * fname, size_t fnamelen)
 		} ;
 
 	if (tmpdir && access (tmpdir, R_OK | W_OK | X_OK) == 0)
-	{	snprintf (fname, fnamelen, "%s/%x%x-alac.tmp", tmpdir, psf_rand_int32 (), psf_rand_int32 ()) ;
-		if ((file = fopen (fname, "wb+")) != NULL)
-			return file ;
+	{	for (k = 0 ; k < TMPFILE_NAME_TRIES ; k++)
+		{	snprintf (fname, fnamelen, "%s/%x%x-alac.tmp", tmpdir, psf_rand_int32 (), psf_rand_int32 ()) ;
+			if ((file = psf_create_tmpfile (fname)) != NULL)
+				return file ;
+			} ;
 		} ;
 
-	snprintf (fname, fnamelen, "%x%x-alac.tmp", psf_rand_int32 (), psf_rand_int32 ()) ;
-	if ((file = fopen (fname, "wb+")) != NULL)
-		return file ;
+	for (k = 0 ; k < TMPFILE_NAME_TRIES ; k++)
+	{	snprintf (fname, fnamelen, "%x%x-alac.tmp", psf_rand_int32 (), psf_rand_int32 ()) ;
+		if ((file = psf_create_tmpfile (fname)) != NULL)
+			return file ;
+		} ;
 
 	memset (fname, 0, fnamelen) ;
 	return NULL ;
