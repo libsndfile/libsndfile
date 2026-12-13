@@ -716,7 +716,7 @@ pcm_read_bes2s (SF_PRIVATE *psf, short *ptr, sf_count_t len)
 
 	total = (int) psf_fread (ptr, sizeof (short), len, psf) ;
 #if CPU_IS_LITTLE_ENDIAN
-	endswap_short_array (ptr, len) ;
+	endswap_short_array (ptr, total) ;
 #endif
 
 	return total ;
@@ -728,7 +728,7 @@ pcm_read_les2s (SF_PRIVATE *psf, short *ptr, sf_count_t len)
 
 	total = psf_fread (ptr, sizeof (short), len, psf) ;
 #if CPU_IS_BIG_ENDIAN
-	endswap_short_array (ptr, len) ;
+	endswap_short_array (ptr, total) ;
 #endif
 
 	return total ;
