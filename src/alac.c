@@ -969,11 +969,13 @@ alac_kuki_read (SF_PRIVATE * psf, uint32_t kuki_offset, uint8_t * kuki, size_t k
 	if (psf_fseek (psf, kuki_offset, SEEK_SET) != kuki_offset)
 		return 0 ;
 
-	psf_fread (&marker, 1, sizeof (marker), psf) ;
+	if (psf_fread (&marker, 1, sizeof (marker), psf) != SIGNED_SIZEOF (marker))
+		return 0 ;
 	if (marker != MAKE_MARKER ('k', 'u', 'k', 'i'))
 		return 0 ;
 
-	psf_fread (&kuki_size, 1, sizeof (kuki_size), psf) ;
+	if (psf_fread (&kuki_size, 1, sizeof (kuki_size), psf) != SIGNED_SIZEOF (kuki_size))
+		return 0 ;
 	kuki_size = BE2H_64 (kuki_size) ;
 
 	if (kuki_size == 0 || kuki_size > kuki_maxlen)
