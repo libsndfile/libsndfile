@@ -91,11 +91,14 @@ static unsigned char aifc_data [] =
 	0x0B, 0x61, 0x33, 0x19, 0xCE, 0x37, 0xEF, 0xD4, 0x21, 0x9D, 0xFA, 0xAE,
 } ;
 
+static void rdwr_open_failure_test (const char *filename) ;
 static void rw_test (const char *filename) ;
 
 int
 main (void)
 {	const char *filename = "rw.aifc" ;
+
+	rdwr_open_failure_test ("rdwr_fail.aiff") ;
 
 	print_test_name ("aiff_rw_test", filename) ;
 
@@ -108,6 +111,64 @@ main (void)
 	puts ("ok") ;
 	return 0 ;
 } /* main */
+
+static size_t
+read_file_or_die (const char *filename, unsigned char *buffer, size_t len, int line_num)
+{	FILE	*file ;
+	size_t	count ;
+
+	if ((file = fopen (filename, "rb")) == NULL)
+	{	printf ("\n\nLine %d : could not open file '%s'\n\n", line_num, filename) ;
+		exit (1) ;
+		} ;
+
+	count = fread (buffer, 1, len, file) ;
+	fclose (file) ;
+
+	exit_if_true (count == len, "\n\nLine %d : file '%s' does not fit the buffer.\n", line_num, filename) ;
+
+	return count ;
+} /* read_file_or_die */
+
+static void
+rdwr_open_failure_test (const char *filename)
+{	static const short	data [3] = { 1, 2, 3 } ;
+	unsigned char	before [512], after [512] ;
+	size_t			before_len, after_len ;
+	SF_CUES			cues ;
+	SF_INFO			sfinfo ;
+	SNDFILE			*file ;
+
+	print_test_name ("aiff_rdwr_open_failure_test", filename) ;
+
+	/* The cue is written as a MARK chunk before SSND and the title as a NAME
+	** chunk after it. SFM_RDWR needs SSND last, so the open fails, and only
+	** after the MARK chunk has been parsed. */
+	memset (&cues, 0, sizeof (cues)) ;
+	cues.cue_count = 1 ;
+	cues.cue_points [0].indx = 1 ;
+	cues.cue_points [0].position = 1 ;
+
+	sf_info_setup (&sfinfo, SF_FORMAT_AIFF | SF_FORMAT_PCM_16, 44100, 1) ;
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, __LINE__) ;
+	exit_if_true (sf_command (file, SFC_SET_CUE, &cues, sizeof (cues)) != SF_TRUE, "\n\nLine %d : SFC_SET_CUE failed.\n", __LINE__) ;
+	test_write_short_or_die (file, 0, data, ARRAY_LEN (data), __LINE__) ;
+	exit_if_true (sf_set_string (file, SF_STR_TITLE, "title") != 0, "\n\nLine %d : sf_set_string failed.\n", __LINE__) ;
+	sf_close (file) ;
+
+	before_len = read_file_or_die (filename, before, sizeof (before), __LINE__) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = sf_open (filename, SFM_RDWR, &sfinfo) ;
+	exit_if_true (file != NULL, "\n\nLine %d : SFM_RDWR open should fail with a chunk after SSND.\n", __LINE__) ;
+
+	after_len = read_file_or_die (filename, after, sizeof (after), __LINE__) ;
+	exit_if_true (after_len != before_len || memcmp (before, after, before_len) != 0,
+		"\n\nLine %d : the failed SFM_RDWR open modified the file.\n", __LINE__) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* rdwr_open_failure_test */
 
 /*==============================================================================
 */

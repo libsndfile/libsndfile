@@ -243,11 +243,11 @@ aiff_open (SF_PRIVATE *psf)
 	if ((psf->container_data = calloc (1, sizeof (AIFF_PRIVATE))) == NULL)
 		return SFE_MALLOC_FAILED ;
 
-	psf->container_close = aiff_close ;
-
 	if (psf->file.mode == SFM_READ || (psf->file.mode == SFM_RDWR && psf->filelength > 0))
 	{	if ((error = aiff_read_header (psf, &comm_fmt)))
+		{	free (((AIFF_PRIVATE *) psf->container_data)->markstr) ;
 			return error ;
+			} ;
 
 		psf->next_chunk_iterator = aiff_next_chunk_iterator ;
 		psf->get_chunk_size = aiff_get_chunk_size ;
@@ -255,6 +255,10 @@ aiff_open (SF_PRIVATE *psf)
 
 		psf_fseek (psf, psf->dataoffset, SEEK_SET) ;
 		} ;
+
+	/* Only once the header has been read: in SFM_RDWR, aiff_close () would
+	** otherwise rewrite the header of a file that failed to open. */
+	psf->container_close = aiff_close ;
 
 	if (psf->file.mode == SFM_WRITE || psf->file.mode == SFM_RDWR)
 	{	if (psf->is_pipe)
