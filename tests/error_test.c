@@ -215,6 +215,7 @@ wav_list_recover_test (const char * filename)
 		exit (1) ;
 		} ;
 
+	sf_close (sndfile) ;
 	unlink (filename) ;
 	puts ("ok") ;
 } /* wav_list_recover_test */
