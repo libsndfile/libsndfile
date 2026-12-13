@@ -132,7 +132,10 @@ pc_block (int32_t * in, int32_t * pc1, int32_t num, int16_t * coefs, int32_t num
 			b2 = top - pin [-2] ;
 			b3 = top - pin [-3] ;
 
-			sum1 = (denhalf - a0 * b0 - a1 * b1 - a2 * b2 - a3 * b3) >> denshift ;
+			/* Apple's reference lets this sum wrap in 32 bits and the decoder
+			** has to reproduce it exactly, so wrap without signed overflow. */
+			sum1 = (int32_t) ((uint32_t) denhalf - (uint32_t) a0 * b0 - (uint32_t) a1 * b1
+					- (uint32_t) a2 * b2 - (uint32_t) a3 * b3) >> denshift ;
 
 			del = in [j] - top - sum1 ;
 			del = arith_shift_left (del, chanshift) >> chanshift ;
@@ -224,8 +227,10 @@ pc_block (int32_t * in, int32_t * pc1, int32_t num, int16_t * coefs, int32_t num
 			b7 = top - (*pin) ;
 			pin += 8 ;
 
-			sum1 = (denhalf - a0 * b0 - a1 * b1 - a2 * b2 - a3 * b3
-					- a4 * b4 - a5 * b5 - a6 * b6 - a7 * b7) >> denshift ;
+			/* Wraps like the numactive == 4 case above. */
+			sum1 = (int32_t) ((uint32_t) denhalf - (uint32_t) a0 * b0 - (uint32_t) a1 * b1
+					- (uint32_t) a2 * b2 - (uint32_t) a3 * b3 - (uint32_t) a4 * b4
+					- (uint32_t) a5 * b5 - (uint32_t) a6 * b6 - (uint32_t) a7 * b7) >> denshift ;
 
 			del = in [j] - top - sum1 ;
 			del = arith_shift_left (del, chanshift) >> chanshift ;
