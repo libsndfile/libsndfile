@@ -115,7 +115,7 @@ main (void)
 static void
 pipe_read_test (int filetype, const char *ext)
 {	static short data [PIPE_TEST_LEN] ;
-	static char buffer [256] ;
+	static char buffer [512] ;
 	static char filename [256] ;
 
 	SNDFILE	*outfile ;

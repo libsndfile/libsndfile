@@ -742,11 +742,9 @@ str_count (const char * haystack, const char * needle)
 	return count ;
 } /* str_count */
 
-#define MIN(a, b)	((a) < (b) ? (a) : (b))
-
 static void
 software_string_test (const char *filename)
-{	size_t k ;
+{	int k ;
 
 	get_unique_test_name (&filename, STR_TEST_PREFIX) ;
 	print_test_name (__func__, filename) ;
@@ -760,7 +758,7 @@ software_string_test (const char *filename)
 		sf_info_setup (&info, SF_FORMAT_WAV | SF_FORMAT_PCM_16, 44100, 1) ;
 		file = test_open_file_or_die (filename, SFM_WRITE, &info, SF_TRUE, __LINE__) ;
 
-		snprintf (sfname, MIN (k, sizeof (sfname)), "%s", "abcdefghijklmnopqrestvwxyz0123456789abcdefghijklmnopqrestvwxyz") ;
+		snprintf (sfname, sizeof (sfname), "%.*s", k, "abcdefghijklmnopqrestvwxyz0123456789abcdefghijklmnopqrestvwxyz") ;
 
 		exit_if_true (sf_set_string (file, SF_STR_SOFTWARE, sfname),
 			"\n\nLine %d : sf_set_string (f, SF_STR_SOFTWARE, '%s') failed : %s\n", __LINE__, sfname, sf_strerror (file)) ;
