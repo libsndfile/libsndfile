@@ -218,6 +218,7 @@ check_PROGRAMS += tests/sfversion tests/floating_point_test tests/write_read_tes
 	tests/pcm_test tests/headerless_test tests/pipe_test tests/header_test tests/misc_test \
 	tests/raw_test tests/string_test tests/multi_file_test tests/chunk_test \
 	tests/scale_clip_test tests/win32_test tests/aiff_rw_test tests/virtual_io_test \
+	tests/adpcm_seek_test \
 	tests/locale_test tests/win32_ordinal_test tests/ogg_test tests/compression_size_test \
 	tests/checksum_test tests/external_libs_test tests/rdwr_test tests/format_check_test $(CPP_TEST) \
 	tests/channel_test tests/long_read_write_test tests/stdin_test tests/stdout_test \
@@ -340,6 +341,9 @@ tests_multi_file_test_LDADD = src/libsndfile.la
 
 tests_virtual_io_test_SOURCES = tests/virtual_io_test.c tests/utils.c tests/utils.h
 tests_virtual_io_test_LDADD = src/libsndfile.la
+
+tests_adpcm_seek_test_SOURCES = tests/adpcm_seek_test.c tests/utils.c tests/utils.h
+tests_adpcm_seek_test_LDADD = src/libsndfile.la
 
 tests_ogg_test_SOURCES = tests/ogg_test.c tests/utils.c tests/utils.h
 tests_ogg_test_LDADD = src/libsndfile.la
