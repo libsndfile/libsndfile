@@ -42,6 +42,7 @@ static void	short_lrw_test	(const char *filename, int filetype, const short * ou
 static void	int_lrw_test	(const char *filename, int filetype, const int * output, int out_len) ;
 static void	float_lrw_test	(const char *filename, int filetype, const float * output, int out_len) ;
 static void	double_lrw_test	(const char *filename, int filetype, const double * output, int out_len) ;
+static void	alac_noise_test	(int filetype, int bits) ;
 
 
 static short	short_data [BUFFER_LENGTH] ;
@@ -77,6 +78,11 @@ main (int argc, char *argv [])
 		int_lrw_test	("alac.caf", SF_FORMAT_CAF | SF_FORMAT_ALAC_32, int_data, ARRAY_LEN (int_data)) ;
 		float_lrw_test	("alac.caf", SF_FORMAT_CAF | SF_FORMAT_ALAC_32, float_data, ARRAY_LEN (float_data)) ;
 		double_lrw_test	("alac.caf", SF_FORMAT_CAF | SF_FORMAT_ALAC_32, double_data, ARRAY_LEN (double_data)) ;
+
+		alac_noise_test (SF_FORMAT_ALAC_16, 16) ;
+		alac_noise_test (SF_FORMAT_ALAC_20, 20) ;
+		alac_noise_test (SF_FORMAT_ALAC_24, 24) ;
+		alac_noise_test (SF_FORMAT_ALAC_32, 32) ;
 		} ;
 
 	return 0 ;
@@ -270,3 +276,56 @@ double_lrw_test (const char *filename, int filetype, const double * output, int 
 	return ;
 } /* double_lrw_test */
 
+
+/*
+** White noise does not compress, so the encoder writes every packet as an
+** uncompressed "escape" frame, a path the smooth data above never reaches.
+*/
+static void
+alac_noise_test (int filetype, int bits)
+{	static int	output [BUFFER_LENGTH], input [BUFFER_LENGTH] ;
+	const uint32_t mask = 0xFFFFFFFFu << (32 - bits) ;
+	SNDFILE		*file ;
+	SF_INFO		sfinfo ;
+	char		filename [32] ;
+	uint32_t	x = 0x12345678 ;
+	int			channels, frames, k ;
+
+	/* xorshift32, any non-zero seed will do. */
+	for (k = 0 ; k < BUFFER_LENGTH ; k++)
+	{	x ^= x << 13 ;
+		x ^= x >> 17 ;
+		x ^= x << 5 ;
+		output [k] = (int) (x & mask) ;
+		} ;
+
+	for (channels = 1 ; channels <= 2 ; channels++)
+	{	frames = BUFFER_LENGTH / channels ;
+		snprintf (filename, sizeof (filename), "alac_noise_%d_%dch.caf", bits, channels) ;
+		print_test_name ("alac_noise_test", filename) ;
+
+		memset (&sfinfo, 0, sizeof (sfinfo)) ;
+		sfinfo.samplerate	= SAMPLE_RATE ;
+		sfinfo.channels		= channels ;
+		sfinfo.format		= SF_FORMAT_CAF | filetype ;
+
+		file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_TRUE, __LINE__) ;
+		test_writef_int_or_die (file, 0, output, frames, __LINE__) ;
+		sf_close (file) ;
+
+		memset (input, 0, sizeof (input)) ;
+
+		file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_TRUE, __LINE__) ;
+		exit_if_true (sfinfo.frames != frames, "\n\nLine %d: Incorrect number of frames in file (%" PRId64 " should be %d)\n", __LINE__, sfinfo.frames, frames) ;
+		check_log_buffer_or_die (file, __LINE__) ;
+		test_readf_int_or_die (file, 0, input, frames, __LINE__) ;
+		sf_close (file) ;
+
+		for (k = 0 ; k < frames * channels ; k++)
+			exit_if_true (input [k] != output [k],
+				"\n\nLine: %d: Error on input %d, expected 0x%08X, got 0x%08X\n", __LINE__, k, (unsigned) output [k], (unsigned) input [k]) ;
+
+		puts ("ok") ;
+		unlink (filename) ;
+		} ;
+} /* alac_noise_test */

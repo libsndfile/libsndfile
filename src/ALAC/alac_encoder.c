@@ -707,8 +707,8 @@ EncodeStereoEscape (ALAC_ENCODER *p, struct BitBuffer * bitstream, const int32_t
 		case 20:
 			for (indx = 0 ; indx < (numSamples * stride) ; indx += stride)
 			{
-				BitBufferWrite (bitstream, inputBuffer [indx + 0] >> 12, 16) ;
-				BitBufferWrite (bitstream, inputBuffer [indx + 1] >> 12, 16) ;
+				BitBufferWrite (bitstream, inputBuffer [indx + 0] >> 12, 20) ;
+				BitBufferWrite (bitstream, inputBuffer [indx + 1] >> 12, 20) ;
 			}
 			break ;
 		case 24:
@@ -716,8 +716,8 @@ EncodeStereoEscape (ALAC_ENCODER *p, struct BitBuffer * bitstream, const int32_t
 			mix24 (inputBuffer, stride, p->mMixBufferU, p->mMixBufferV, numSamples, 0, 0, p->mShiftBufferUV, 0) ;
 			for (indx = 0 ; indx < numSamples ; indx++)
 			{
-				BitBufferWrite (bitstream, p->mMixBufferU [indx] >> 8, 24) ;
-				BitBufferWrite (bitstream, p->mMixBufferV [indx] >> 8, 24) ;
+				BitBufferWrite (bitstream, p->mMixBufferU [indx], 24) ;
+				BitBufferWrite (bitstream, p->mMixBufferV [indx], 24) ;
 			}
 			break ;
 		case 32:
