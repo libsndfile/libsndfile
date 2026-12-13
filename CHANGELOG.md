@@ -7,9 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+* `sndfile-convert` and `sndfile-metadata-set` now keep the Broadcast Extension
+  chunk when the coding history is longer than the 2 kB buffer they read it
+  into, with the history truncated, instead of dropping the chunk because the
+  set was rejected (PR #1216)
+
 ### Fixed
 
 * Disable autogen rules when autogen cannot be found
+* `SFC_GET_BROADCAST_INFO` and `SFC_GET_CART_INFO` reporting a
+  `coding_history_size` / `tag_text_size` larger than the text copied into the
+  caller's struct (PR #1216)
 
 ## [1.2.2] - 2023-08-13
 
