@@ -465,7 +465,7 @@ msadpcm_read_d	(SF_PRIVATE *psf, double *ptr, sf_count_t len)
 static sf_count_t
 msadpcm_seek	(SF_PRIVATE *psf, int mode, sf_count_t offset)
 {	MSADPCM_PRIVATE *pms ;
-	int			newblock, newsample ;
+	sf_count_t	newblock, newsample ;
 
 	if (! psf->codec_data)
 		return 0 ;
@@ -484,7 +484,7 @@ msadpcm_seek	(SF_PRIVATE *psf, int mode, sf_count_t offset)
 		return 0 ;
 		} ;
 
-	if (offset < 0 || offset > pms->blocks * pms->samplesperblock)
+	if (offset < 0 || offset > (sf_count_t) pms->blocks * pms->samplesperblock)
 	{	psf->error = SFE_BAD_SEEK ;
 		return	PSF_SEEK_ERROR ;
 		} ;
