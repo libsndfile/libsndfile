@@ -93,6 +93,7 @@ static unsigned char aifc_data [] =
 
 static void rdwr_open_failure_test (const char *filename) ;
 static void rw_test (const char *filename) ;
+static void odd_length_test (const char *filename) ;
 
 int
 main (void)
@@ -109,6 +110,9 @@ main (void)
 	unlink (filename) ;
 
 	puts ("ok") ;
+
+	odd_length_test ("odd.aiff") ;
+
 	return 0 ;
 } /* main */
 
@@ -228,3 +232,87 @@ rw_test (const char *filename)
 	return ;
 } /* rw_test */
 
+/* Mono 8-bit AIFF with three frames and a trailing alignment byte, as written by other software. */
+static const unsigned char odd_aiff_data [] =
+{	'F' , 'O' , 'R' , 'M' ,
+	0x00, 0x00, 0x00, 0x32, /* FORM length */
+	'A' , 'I' , 'F' , 'F' ,
+	'C' , 'O' , 'M' , 'M' ,
+	0x00, 0x00, 0x00, 0x12, /* COMM length */
+	0x00, 0x01, /* channels */
+	0x00, 0x00, 0x00, 0x03, /* frames */
+	0x00, 0x08, /* bits per sample */
+	0x40, 0x0E, 0xBB, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* 48000 Hz */
+	'S' , 'S' , 'N' , 'D' ,
+	0x00, 0x00, 0x00, 0x0B, /* SSND length */
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x01, 0x02, 0x03,
+	0x00 /* alignment byte */
+} ;
+
+static void
+odd_length_check (const char *filename, int line_num)
+{	const int data [] = { 0x01000000, 0x02000000, 0x03000000 } ;
+	int buffer [4] ;
+	SNDFILE *file ;
+	SF_INFO sfinfo ;
+	sf_count_t count ;
+
+	/* The file must include an alignment byte after the three audio bytes. */
+	exit_if_true (file_length (filename) != 58, "\nLine %d : Incorrect file length.\n", line_num) ;
+
+	sf_info_clear (&sfinfo) ;
+	file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_FALSE, line_num) ;
+	exit_if_true (sfinfo.frames != ARRAY_LEN (data), "\nLine %d : Incorrect frame count (%" PRId64 ").\n",
+		line_num, sfinfo.frames) ;
+	exit_if_true (! string_in_log_buffer (file, " SSND : 11\n"), "\nLine %d : Incorrect SSND size.\n", line_num) ;
+	check_log_buffer_or_die (file, line_num) ;
+
+	count = sf_readf_int (file, buffer, ARRAY_LEN (buffer)) ;
+	exit_if_true (count != ARRAY_LEN (data), "\nLine %d : Incorrect read count (%" PRId64 ").\n", line_num, count) ;
+	compare_int_or_die (data, buffer, ARRAY_LEN (data), line_num) ;
+	exit_if_true (sf_close (file) != 0, "\nLine %d : sf_close failed.\n", line_num) ;
+} /* odd_length_check */
+
+static void
+odd_length_rdwr_close (const char *filename, int line_num)
+{	SNDFILE *file ;
+	SF_INFO sfinfo ;
+
+	/* Open and close without writing, the file must not change. */
+	sf_info_clear (&sfinfo) ;
+	file = test_open_file_or_die (filename, SFM_RDWR, &sfinfo, SF_FALSE, line_num) ;
+	exit_if_true (sfinfo.frames != 3, "\nLine %d : Incorrect frame count (%" PRId64 ").\n", line_num, sfinfo.frames) ;
+	exit_if_true (sf_close (file) != 0, "\nLine %d : sf_close failed.\n", line_num) ;
+} /* odd_length_rdwr_close */
+
+static void
+odd_length_test (const char *filename)
+{	const int data [] = { 0x01000000, 0x02000000, 0x03000000 } ;
+	SNDFILE *file ;
+	SF_INFO sfinfo ;
+	FILE *raw ;
+
+	print_test_name ("aiff_odd_length_test", filename) ;
+
+	sf_info_setup (&sfinfo, SF_FORMAT_AIFF | SF_FORMAT_PCM_S8, 48000, 1) ;
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, __LINE__) ;
+	test_writef_int_or_die (file, 0, data, ARRAY_LEN (data), __LINE__) ;
+	exit_if_true (sf_close (file) != 0, "\nLine %d : sf_close failed.\n", __LINE__) ;
+	odd_length_check (filename, __LINE__) ;
+
+	/* Reopening a file written by libsndfile must not count the alignment byte as audio. */
+	odd_length_rdwr_close (filename, __LINE__) ;
+	odd_length_check (filename, __LINE__) ;
+
+	/* Same for an odd-length file with its alignment byte already in place. */
+	exit_if_true ((raw = fopen (filename, "wb")) == NULL, "\nLine %d : Could not create '%s'.\n", __LINE__, filename) ;
+	exit_if_true (fwrite (odd_aiff_data, 1, sizeof (odd_aiff_data), raw) != sizeof (odd_aiff_data), "\nLine %d : Could not write '%s'.\n", __LINE__, filename) ;
+	fclose (raw) ;
+	odd_length_check (filename, __LINE__) ;
+	odd_length_rdwr_close (filename, __LINE__) ;
+	odd_length_check (filename, __LINE__) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* odd_length_test */
