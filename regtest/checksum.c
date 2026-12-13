@@ -33,7 +33,7 @@
 
 #define	BIG_PRIME		999983
 
-#define	ARRAY_LEN(x)	((int) (sizeof (x)) / (sizeof ((x) [0])))
+#define	ARRAY_LEN(x)	((int) (sizeof (x) / sizeof ((x) [0])))
 
 static int short_checksum (SNDFILE * file, int start) ;
 static int int_checksum (SNDFILE * file, int start) ;
