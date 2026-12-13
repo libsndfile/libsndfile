@@ -333,12 +333,52 @@ decode_desc_chunk (SF_PRIVATE *psf, const DESC_CHUNK *desc)
 	return 0 ;
 } /* decode_desc_chunk */
 
+static uint32_t
+alac_kuki_fmt_flags (SF_PRIVATE *psf, sf_count_t kuki_offset, sf_count_t kuki_size)
+{	unsigned char	kuki [12 + 12 + 6], *config = kuki ;
+	sf_count_t		len ;
+
+	if (psf_fseek (psf, kuki_offset + 12, SEEK_SET) != kuki_offset + 12)
+		return 0 ;
+
+	len = psf_fread (kuki, 1, kuki_size < SIGNED_SIZEOF (kuki) ? kuki_size : SIGNED_SIZEOF (kuki), psf) ;
+
+	/* Skip the optional 'frma' and 'alac' atoms, as alac_decoder_init () does. */
+	if (len >= 12 && memcmp (config + 4, "frma", 4) == 0)
+	{	config += 12 ;
+		len -= 12 ;
+		} ;
+	if (len >= 12 && memcmp (config + 4, "alac", 4) == 0)
+	{	config += 12 ;
+		len -= 12 ;
+		} ;
+
+	if (len < 6)
+		return 0 ;
+
+	/* ALACSpecificConfig.bitDepth */
+	switch (config [5])
+	{	case 16 :
+			return 1 ;
+		case 20 :
+			return 2 ;
+		case 24 :
+			return 3 ;
+		case 32 :
+			return 4 ;
+		default :
+			break ;
+		} ;
+
+	return 0 ;
+} /* alac_kuki_fmt_flags */
+
 static int
 caf_read_header (SF_PRIVATE *psf)
 {	CAF_PRIVATE	*pcaf ;
 	BUF_UNION	ubuf ;
 	DESC_CHUNK desc ;
-	sf_count_t chunk_size ;
+	sf_count_t chunk_size, kuki_size = 0 ;
 	double srate ;
 	short version, flags ;
 	int marker, k, have_data = 0, error ;
@@ -487,6 +527,7 @@ caf_read_header (SF_PRIVATE *psf)
 			case kuki_MARKER :
 				psf_log_printf (psf, "%M : %D\n", marker, chunk_size) ;
 				pcaf->alac.kuki_offset = psf_ftell (psf) - 12 ;
+				kuki_size = chunk_size ;
 				psf_binheader_readf (psf, "j", (size_t) chunk_size) ;
 				break ;
 
@@ -557,6 +598,13 @@ caf_read_header (SF_PRIVATE *psf)
 	if (have_data == 0)
 	{	psf_log_printf (psf, "**** Error, could not find 'data' chunk.\n") ;
 		return SFE_MALFORMED_FILE ;
+		} ;
+
+	/* ffmpeg leaves the ALAC format flags at 0, so take the bit depth from the
+	** magic cookie, which is where the decoder gets it from anyway. */
+	if (desc.fmt_id == alac_MARKER && desc.fmt_flags == 0 && kuki_size > 0)
+	{	desc.fmt_flags = alac_kuki_fmt_flags (psf, pcaf->alac.kuki_offset, kuki_size) ;
+		psf_log_printf (psf, "ALAC format flags from 'kuki' : %u\n", desc.fmt_flags) ;
 		} ;
 
 	psf->endian = (desc.fmt_flags & 2) ? SF_ENDIAN_LITTLE : SF_ENDIAN_BIG ;
