@@ -88,7 +88,7 @@ psf_copy_filename (SF_PRIVATE *psf, const char *path)
 {	const char *ccptr ;
 	char *cptr ;
 
-	if (strlen (path) > 1 && strlen (path) - 1 >= sizeof (psf->file.path))
+	if (strlen (path) >= sizeof (psf->file.path))
 	{	psf->error = SFE_FILENAME_TOO_LONG ;
 		return psf->error ;
 		} ;

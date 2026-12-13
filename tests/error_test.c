@@ -221,6 +221,26 @@ wav_list_recover_test (const char * filename)
 } /* wav_list_recover_test */
 
 static void
+long_filename_test (void)
+{	char		path [1025] ;
+	SF_INFO		sfinfo ;
+
+	/* One byte over the internal 1024 byte path buffer, which an off-by-one
+	** in psf_copy_filename() used to accept and silently truncate. */
+	memset (path, 'a', sizeof (path) - 1) ;
+	path [sizeof (path) - 1] = 0 ;
+
+	print_test_name (__func__, "") ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	exit_if_true (sf_open (path, SFM_READ, &sfinfo) != NULL, "\n\nLine %d : sf_open should fail.\n", __LINE__) ;
+	exit_if_true (strcmp (sf_strerror (NULL), "Error : Supplied filename too long.") != 0,
+		"\n\nLine %d : expected filename too long error, got '%s'.\n", __LINE__, sf_strerror (NULL)) ;
+
+	puts ("ok") ;
+} /* long_filename_test */
+
+static void
 error_close_test (void)
 {	static short buffer [SHORT_BUFFER] ;
 	const char	*filename = "error_close.wav" ;
@@ -723,6 +743,7 @@ main (void)
 	zero_length_test ("zero_length.wav") ;
 	bad_wav_test ("bad_wav.wav") ;
 	wav_list_recover_test ("list_recover.wav") ;
+	long_filename_test () ;
 
 	unrecognised_test () ;
 
