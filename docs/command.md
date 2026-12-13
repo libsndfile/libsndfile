@@ -1394,6 +1394,11 @@ typedef struct
 } SF_BROADCAST_INFO ;
 ```
 
+On return, `coding_history_size` is the number of bytes copied into the caller's
+`coding_history` array, which may be less than the coding history stored in the
+file. Use `SF_BROADCAST_INFO_VAR` to declare a struct with a larger
+`coding_history` array if the whole history is needed.
+
 ### Return value
 
 `SF_TRUE` if the file contained a Broadcast Extension chunk or `SF_FALSE`
@@ -1550,6 +1555,10 @@ The SF_CART_INFO struct is defined in *sndfile.h* as:
             char            tag_text[p_tag_text_size] ;
     }
 ```
+
+On return, `tag_text_size` is the number of bytes copied into the caller's
+`tag_text` array, which may be less than the tag text stored in the file. Pass a
+larger `p_tag_text_size` to `SF_CART_INFO_VAR` if the whole tag text is needed.
 
 ### Return value
 
