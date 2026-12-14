@@ -1854,7 +1854,7 @@ aiff_get_chunk_size (SF_PRIVATE *psf, const SF_CHUNK_ITERATOR * iterator, SF_CHU
 
 static int
 aiff_get_chunk_data (SF_PRIVATE *psf, const SF_CHUNK_ITERATOR * iterator, SF_CHUNK_INFO * chunk_info)
-{	sf_count_t pos ;
+{	sf_count_t pos, count, bytes ;
 	int indx ;
 
 	if ((indx = psf_find_read_chunk_iterator (&psf->rchunks, iterator)) < 0)
@@ -1866,10 +1866,18 @@ aiff_get_chunk_data (SF_PRIVATE *psf, const SF_CHUNK_ITERATOR * iterator, SF_CHU
 	chunk_info->id_size = psf->rchunks.chunks [indx].id_size ;
 	memcpy (chunk_info->id, psf->rchunks.chunks [indx].id, sizeof (chunk_info->id) / sizeof (*chunk_info->id)) ;
 
+	count = SF_MIN (chunk_info->datalen, psf->rchunks.chunks [indx].len) ;
+
 	pos = psf_ftell (psf) ;
 	psf_fseek (psf, psf->rchunks.chunks [indx].offset, SEEK_SET) ;
-	psf_fread (chunk_info->data, SF_MIN (chunk_info->datalen, psf->rchunks.chunks [indx].len), 1, psf) ;
+	bytes = psf_fread (chunk_info->data, 1, count, psf) ;
 	psf_fseek (psf, pos, SEEK_SET) ;
+
+	if (bytes < count)
+	{	/* The chunk header claimed more data than the file holds. */
+		psf_log_printf (psf, "*** Chunk data runs past the end of the file (%D of %D bytes).\n", bytes, count) ;
+		memset ((char *) chunk_info->data + bytes, 0, (size_t) (count - bytes)) ;
+		} ;
 
 	return SFE_NO_ERROR ;
 } /* aiff_get_chunk_data */
