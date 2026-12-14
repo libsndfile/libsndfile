@@ -228,6 +228,7 @@ main (int argc, char *argv [])
 		unsigned int i ;
 
 		cue_test ("cue.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_16) ;
+		cue_test ("cue.rifx", SF_ENDIAN_BIG | SF_FORMAT_WAV | SF_FORMAT_PCM_16) ;
 		cue_test ("cue.aiff" , SF_FORMAT_AIFF | SF_FORMAT_PCM_24) ;
 
 		for (i = 0 ; i < ARRAY_LEN (cuecounts) ; i++)
@@ -1067,7 +1068,7 @@ cue_test (const char *filename, int filetype)
 	SNDFILE	*file ;
 	SF_INFO	sfinfo ;
 
-	if (filetype == (SF_FORMAT_WAV | SF_FORMAT_PCM_16))
+	if ((filetype & SF_FORMAT_TYPEMASK) == SF_FORMAT_WAV)
 	{	write_cue = (SF_CUES)
 		{	2,		/* cue_count */
 			{	{	1, 0, data_MARKER, 0, 0, 1, "" },
