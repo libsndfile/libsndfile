@@ -313,7 +313,11 @@ vorbis_read_header (SF_PRIVATE *psf)
 	/*	OK, got and parsed all three headers. Initialize the Vorbis
 	**	packet->PCM decoder.
 	**	Central decode state. */
-	vorbis_synthesis_init (&vdata->vdsp, &vdata->vinfo) ;
+	if (vorbis_synthesis_init (&vdata->vdsp, &vdata->vinfo) != 0)
+	{	/* For example a codebook in the setup header that cannot be decoded. */
+		psf_log_printf (psf, "Vorbis: vorbis_synthesis_init failed.\n") ;
+		return SFE_MALFORMED_FILE ;
+		} ;
 
 	/*	Local state for most of the decode so multiple block decodes can
 	**	proceed in parallel. We could init multiple vorbis_block structures
