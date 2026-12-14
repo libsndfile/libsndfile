@@ -47,9 +47,27 @@ sign_of_int (int32_t i)
 {
 	int32_t negishift ;
 
-	negishift = ((uint32_t) - i) >> 31 ;
+	negishift = (0u - (uint32_t) i) >> 31 ;
 	return negishift | (i >> 31) ;
 }
+
+/* del0 -= weight * ((sgn * x) >> denshift), with the product, the scaled
+** term and the update all wrapping in 32 bits. */
+
+static inline int32_t ALWAYS_INLINE
+adapt_del (int32_t del0, int32_t sgn, int32_t x, int32_t weight, uint32_t denshift)
+{	int32_t		term ;
+
+	term = (int32_t) ((uint32_t) sgn * (uint32_t) x) >> denshift ;
+	return (int32_t) ((uint32_t) del0 - (uint32_t) weight * (uint32_t) term) ;
+} /* adapt_del */
+
+/*
+** Apple's reference does the predictor arithmetic in int32_t and relies on
+** 32-bit wraparound, which is undefined for signed types. Do it modulo 2^32
+** in uint32_t and convert back, the way FFmpeg's lpc_prediction() does, so
+** that the decoded output is unchanged.
+*/
 
 void
 unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, int32_t numactive, uint32_t chanbits, uint32_t denshift)
@@ -87,7 +105,7 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 		prev = out [0] ;
 		for (j = 1 ; j < num ; j++)
 		{
-			del = pc1 [j] + prev ;
+			del = (int32_t) ((uint32_t) pc1 [j] + (uint32_t) prev) ;
 			prev = arith_shift_left (del, chanshift) >> chanshift ;
 			out [j] = prev ;
 		}
@@ -96,7 +114,7 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 
 	for (j = 1 ; j <= numactive ; j++)
 	{
-		del = pc1 [j] + out [j-1] ;
+		del = (int32_t) ((uint32_t) pc1 [j] + (uint32_t) out [j-1]) ;
 		out [j] = arith_shift_left (del, chanshift) >> chanshift ;
 	}
 
@@ -120,17 +138,18 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 			top = out [j - lim] ;
 			pout = out + j - 1 ;
 
-			ib0 = top - pout [0] ;
-			ib1 = top - pout [-1] ;
-			ib2 = top - pout [-2] ;
-			ib3 = top - pout [-3] ;
+			ib0 = (int32_t) ((uint32_t) top - (uint32_t) pout [0]) ;
+			ib1 = (int32_t) ((uint32_t) top - (uint32_t) pout [-1]) ;
+			ib2 = (int32_t) ((uint32_t) top - (uint32_t) pout [-2]) ;
+			ib3 = (int32_t) ((uint32_t) top - (uint32_t) pout [-3]) ;
 
-			sum1 = (denhalf - ia0 * ib0 - ia1 * ib1 - ia2 * ib2 - ia3 * ib3) >> denshift ;
+			sum1 = (int32_t) ((uint32_t) denhalf - (uint32_t) ia0 * ib0 - (uint32_t) ia1 * ib1
+					- (uint32_t) ia2 * ib2 - (uint32_t) ia3 * ib3) >> denshift ;
 
 			del = pc1 [j] ;
 			del0 = del ;
 			sg = sign_of_int (del) ;
-			del += top + sum1 ;
+			del = (int32_t) ((uint32_t) del + (uint32_t) top + (uint32_t) sum1) ;
 
 			out [j] = arith_shift_left (del, chanshift) >> chanshift ;
 
@@ -138,19 +157,19 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 			{
 				sgn = sign_of_int (ib3) ;
 				ia3 -= sgn ;
-				del0 -= (4 - 3) * ((sgn * ib3) >> denshift) ;
+				del0 = adapt_del (del0, sgn, ib3, 4 - 3, denshift) ;
 				if (del0 <= 0)
 					continue ;
 
 				sgn = sign_of_int (ib2) ;
 				ia2 -= sgn ;
-				del0 -= (4 - 2) * ((sgn * ib2) >> denshift) ;
+				del0 = adapt_del (del0, sgn, ib2, 4 - 2, denshift) ;
 				if (del0 <= 0)
 					continue ;
 
 				sgn = sign_of_int (ib1) ;
 				ia1 -= sgn ;
-				del0 -= (4 - 1) * ((sgn * ib1) >> denshift) ;
+				del0 = adapt_del (del0, sgn, ib1, 4 - 1, denshift) ;
 				if (del0 <= 0)
 					continue ;
 
@@ -161,19 +180,19 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 				// note: to avoid unnecessary negations, we flip the value of "sgn"
 				sgn = -sign_of_int (ib3) ;
 				ia3 -= sgn ;
-				del0 -= (4 - 3) * ((sgn * ib3) >> denshift) ;
+				del0 = adapt_del (del0, sgn, ib3, 4 - 3, denshift) ;
 				if (del0 >= 0)
 					continue ;
 
 				sgn = -sign_of_int (ib2) ;
 				ia2 -= sgn ;
-				del0 -= (4 - 2) * ((sgn * ib2) >> denshift) ;
+				del0 = adapt_del (del0, sgn, ib2, 4 - 2, denshift) ;
 				if (del0 >= 0)
 					continue ;
 
 				sgn = -sign_of_int (ib1) ;
 				ia1 -= sgn ;
-				del0 -= (4 - 1) * ((sgn * ib1) >> denshift) ;
+				del0 = adapt_del (del0, sgn, ib1, 4 - 1, denshift) ;
 				if (del0 >= 0)
 					continue ;
 
@@ -208,23 +227,24 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 			top = out [j - lim] ;
 			pout = out + j - 1 ;
 
-			b0 = top - (*pout--) ;
-			b1 = top - (*pout--) ;
-			b2 = top - (*pout--) ;
-			b3 = top - (*pout--) ;
-			b4 = top - (*pout--) ;
-			b5 = top - (*pout--) ;
-			b6 = top - (*pout--) ;
-			b7 = top - (*pout) ;
+			b0 = (int32_t) ((uint32_t) top - (uint32_t) (*pout--)) ;
+			b1 = (int32_t) ((uint32_t) top - (uint32_t) (*pout--)) ;
+			b2 = (int32_t) ((uint32_t) top - (uint32_t) (*pout--)) ;
+			b3 = (int32_t) ((uint32_t) top - (uint32_t) (*pout--)) ;
+			b4 = (int32_t) ((uint32_t) top - (uint32_t) (*pout--)) ;
+			b5 = (int32_t) ((uint32_t) top - (uint32_t) (*pout--)) ;
+			b6 = (int32_t) ((uint32_t) top - (uint32_t) (*pout--)) ;
+			b7 = (int32_t) ((uint32_t) top - (uint32_t) (*pout)) ;
 			pout += 8 ;
 
-			sum1 = (denhalf - a0 * b0 - a1 * b1 - a2 * b2 - a3 * b3
-					- a4 * b4 - a5 * b5 - a6 * b6 - a7 * b7) >> denshift ;
+			sum1 = (int32_t) ((uint32_t) denhalf - (uint32_t) a0 * b0 - (uint32_t) a1 * b1
+					- (uint32_t) a2 * b2 - (uint32_t) a3 * b3 - (uint32_t) a4 * b4
+					- (uint32_t) a5 * b5 - (uint32_t) a6 * b6 - (uint32_t) a7 * b7) >> denshift ;
 
 			del = pc1 [j] ;
 			del0 = del ;
 			sg = sign_of_int (del) ;
-			del += top + sum1 ;
+			del = (int32_t) ((uint32_t) del + (uint32_t) top + (uint32_t) sum1) ;
 
 			out [j] = arith_shift_left (del, chanshift) >> chanshift ;
 
@@ -232,43 +252,43 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 			{
 				sgn = sign_of_int (b7) ;
 				a7 -= sgn ;
-				del0 -= 1 * ((sgn * b7) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b7, 1, denshift) ;
 				if (del0 <= 0)
 					continue ;
 
 				sgn = sign_of_int (b6) ;
 				a6 -= sgn ;
-				del0 -= 2 * ((sgn * b6) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b6, 2, denshift) ;
 				if (del0 <= 0)
 					continue ;
 
 				sgn = sign_of_int (b5) ;
 				a5 -= sgn ;
-				del0 -= 3 * ((sgn * b5) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b5, 3, denshift) ;
 				if (del0 <= 0)
 					continue ;
 
 				sgn = sign_of_int (b4) ;
 				a4 -= sgn ;
-				del0 -= 4 * ((sgn * b4) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b4, 4, denshift) ;
 				if (del0 <= 0)
 					continue ;
 
 				sgn = sign_of_int (b3) ;
 				a3 -= sgn ;
-				del0 -= 5 * ((sgn * b3) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b3, 5, denshift) ;
 				if (del0 <= 0)
 					continue ;
 
 				sgn = sign_of_int (b2) ;
 				a2 -= sgn ;
-				del0 -= 6 * ((sgn * b2) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b2, 6, denshift) ;
 				if (del0 <= 0)
 					continue ;
 
 				sgn = sign_of_int (b1) ;
 				a1 -= sgn ;
-				del0 -= 7 * ((sgn * b1) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b1, 7, denshift) ;
 				if (del0 <= 0)
 					continue ;
 
@@ -279,43 +299,43 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 				// note: to avoid unnecessary negations, we flip the value of "sgn"
 				sgn = -sign_of_int (b7) ;
 				a7 -= sgn ;
-				del0 -= 1 * ((sgn * b7) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b7, 1, denshift) ;
 				if (del0 >= 0)
 					continue ;
 
 				sgn = -sign_of_int (b6) ;
 				a6 -= sgn ;
-				del0 -= 2 * ((sgn * b6) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b6, 2, denshift) ;
 				if (del0 >= 0)
 					continue ;
 
 				sgn = -sign_of_int (b5) ;
 				a5 -= sgn ;
-				del0 -= 3 * ((sgn * b5) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b5, 3, denshift) ;
 				if (del0 >= 0)
 					continue ;
 
 				sgn = -sign_of_int (b4) ;
 				a4 -= sgn ;
-				del0 -= 4 * ((sgn * b4) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b4, 4, denshift) ;
 				if (del0 >= 0)
 					continue ;
 
 				sgn = -sign_of_int (b3) ;
 				a3 -= sgn ;
-				del0 -= 5 * ((sgn * b3) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b3, 5, denshift) ;
 				if (del0 >= 0)
 					continue ;
 
 				sgn = -sign_of_int (b2) ;
 				a2 -= sgn ;
-				del0 -= 6 * ((sgn * b2) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b2, 6, denshift) ;
 				if (del0 >= 0)
 					continue ;
 
 				sgn = -sign_of_int (b1) ;
 				a1 -= sgn ;
-				del0 -= 7 * ((sgn * b1) >> denshift) ;
+				del0 = adapt_del (del0, sgn, b1, 7, denshift) ;
 				if (del0 >= 0)
 					continue ;
 
@@ -344,22 +364,23 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 			top = out [j-lim] ;
 
 			for (k = 0 ; k < numactive ; k++)
-				sum1 += coefs [k] * (pout [-k] - top) ;
+				sum1 = (int32_t) ((uint32_t) sum1 + (uint32_t) coefs [k] * ((uint32_t) pout [-k] - (uint32_t) top)) ;
 
 			del = pc1 [j] ;
 			del0 = del ;
 			sg = sign_of_int (del) ;
-			del += top + ((sum1 + denhalf) >> denshift) ;
+			sum1 = (int32_t) ((uint32_t) sum1 + (uint32_t) denhalf) >> denshift ;
+			del = (int32_t) ((uint32_t) del + (uint32_t) top + (uint32_t) sum1) ;
 			out [j] = arith_shift_left (del, chanshift) >> chanshift ;
 
 			if (sg > 0)
 			{
 				for (k = (numactive - 1) ; k >= 0 ; k--)
 				{
-					dd = top - pout [-k] ;
+					dd = (int32_t) ((uint32_t) top - (uint32_t) pout [-k]) ;
 					sgn = sign_of_int (dd) ;
 					coefs [k] -= sgn ;
-					del0 -= (numactive - k) * ((sgn * dd) >> denshift) ;
+					del0 = adapt_del (del0, sgn, dd, numactive - k, denshift) ;
 					if (del0 <= 0)
 						break ;
 				}
@@ -368,10 +389,10 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 			{
 				for (k = (numactive - 1) ; k >= 0 ; k--)
 				{
-					dd = top - pout [-k] ;
+					dd = (int32_t) ((uint32_t) top - (uint32_t) pout [-k]) ;
 					sgn = sign_of_int (dd) ;
 					coefs [k] += sgn ;
-					del0 -= (numactive - k) * ((-sgn * dd) >> denshift) ;
+					del0 = adapt_del (del0, -sgn, dd, numactive - k, denshift) ;
 					if (del0 >= 0)
 						break ;
 				}
