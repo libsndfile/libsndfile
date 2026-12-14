@@ -45,6 +45,7 @@
 
 static void	chunk_test (const char *filename, int format) ;
 static void wav_subchunk_test (unsigned int chunk_size) ;
+static void chunk_short_read_test (const char *filename) ;
 static void	large_free_test (const char *filename, int format, unsigned int chunk_size) ;
 
 int
@@ -72,6 +73,8 @@ main (int argc, char *argv [])
 
 		for (k = 100 ; k < 10000 ; k *= 4)
 			wav_subchunk_test (k) ;
+
+		chunk_short_read_test ("short_chunk.wav") ;
 
 		test_count++ ;
 		} ;
@@ -543,6 +546,95 @@ wav_subchunk_test (unsigned int chunk_size)
 	unlink (filename) ;
 	puts ("ok") ;
 } /* wav_subchunk_test */
+
+/*
+**	A chunk header can claim more data than the file actually holds.
+**	sf_get_chunk_size () hands that claimed length straight to the caller, so
+**	sf_get_chunk_data () must not leave the part of the caller's buffer that it
+**	could not fill as it found it.
+*/
+
+static void
+chunk_short_read_test (const char *filename)
+{	/* A WAV file ending in a 'Test' chunk whose header claims 0x28 bytes of
+	** chunk data when only the eight bytes that follow it are in the file.
+	*/
+	static const unsigned char wav_file [] =
+	{	0x52, 0x49, 0x46, 0x46, 0x38, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+		0x66, 0x6d, 0x74, 0x20, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00,
+		0x44, 0xac, 0x00, 0x00, 0x88, 0x58, 0x01, 0x00, 0x02, 0x00, 0x10, 0x00,
+		0x64, 0x61, 0x74, 0x61, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x54, 0x65, 0x73, 0x74, 0x28, 0x00, 0x00, 0x00, 0xde, 0xad, 0xbe, 0xef,
+		0xde, 0xad, 0xbe, 0xef,
+		} ;
+	SNDFILE			*file ;
+	SF_INFO			sfinfo ;
+	SF_CHUNK_INFO	chunk_info ;
+	SF_CHUNK_ITERATOR * iterator ;
+	unsigned char	*data ;
+	unsigned int	k ;
+	int				err ;
+
+	print_test_name (__func__, filename) ;
+
+	dump_data_to_file (filename, wav_file, sizeof (wav_file)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_TRUE, __LINE__) ;
+
+	memset (&chunk_info, 0, sizeof (chunk_info)) ;
+	snprintf (chunk_info.id, sizeof (chunk_info.id), "Test") ;
+	chunk_info.id_size = 4 ;
+
+	iterator = sf_get_chunk_iterator (file, &chunk_info) ;
+	exit_if_true (
+		iterator == NULL,
+		"\n\nLine %d : No 'Test' chunk found.\n\n", __LINE__
+		) ;
+
+	memset (&chunk_info, 0, sizeof (chunk_info)) ;
+	err = sf_get_chunk_size (iterator, &chunk_info) ;
+	exit_if_true (
+		err != SF_ERR_NO_ERROR,
+		"\n\nLine %d : sf_get_chunk_size returned : %s\n\n", __LINE__, sf_error_number (err)
+		) ;
+	exit_if_true (
+		chunk_info.datalen != 0x28,
+		"\n\nLine %d : Bad chunk length %u (should be 40).\n\n", __LINE__, chunk_info.datalen
+		) ;
+
+	data = malloc (chunk_info.datalen) ;
+	exit_if_true (
+		data == NULL,
+		"\n\nLine %d : malloc failed.\n\n", __LINE__
+		) ;
+	memset (data, 0xa5, chunk_info.datalen) ;
+	chunk_info.data = data ;
+
+	err = sf_get_chunk_data (iterator, &chunk_info) ;
+	exit_if_true (
+		err != SF_ERR_NO_ERROR,
+		"\n\nLine %d : sf_get_chunk_data returned : %s\n\n", __LINE__, sf_error_number (err)
+		) ;
+
+	/* The eight bytes that are in the file must come back unchanged. */
+	exit_if_true (
+		memcmp (data, wav_file + sizeof (wav_file) - 8, 8) != 0,
+		"\n\nLine %d : Chunk data compare failed.\n\n", __LINE__
+		) ;
+
+	/* The rest was never read, so it must not still hold the caller's bytes. */
+	for (k = 8 ; k < chunk_info.datalen ; k++)
+		exit_if_true (
+			data [k] != 0,
+			"\n\nLine %d : Byte %u is 0x%02x but was never in the file.\n\n", __LINE__, k, (unsigned int) data [k]
+			) ;
+
+	free (data) ;
+	sf_close (file) ;
+	unlink (filename) ;
+	puts ("ok") ;
+} /* chunk_short_read_test */
 
 static void
 large_free_test (const char *filename, int format, unsigned int chunk_size)
