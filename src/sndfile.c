@@ -2795,6 +2795,43 @@ identify_mpeg (uint32_t marker)
 } /* identify_mpeg */
 
 static int
+mpeg_frame_size (const unsigned char *p)
+{	static const unsigned short bitrate_mpeg1 [3][15] = {
+		{ 0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448 },
+		{ 0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384 },
+		{ 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 } } ;
+	static const unsigned short bitrate_mpeg2 [3][15] = {
+		{ 0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256 },
+		{ 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160 },
+		{ 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160 } } ;
+	static const unsigned short samplerate [3][3] = {
+		{ 44100, 48000, 32000 },
+		{ 22050, 24000, 16000 },
+		{ 11025, 12000, 8000 } } ;
+	int version, layer, bitrate_index, samplerate_index, padding, bitrate, rate ;
+
+	if (p [0] != 0xFF || (p [1] & 0xE0) != 0xE0)
+		return 0 ;
+	version = (p [1] >> 3) & 0x03 ;
+	layer = (p [1] >> 1) & 0x03 ;
+	if (version == 1 || layer == 0)
+		return 0 ;
+	bitrate_index = (p [2] >> 4) & 0x0F ;
+	samplerate_index = (p [2] >> 2) & 0x03 ;
+	if (bitrate_index == 0 || bitrate_index == 0x0F || samplerate_index == 3)
+		return 0 ;
+	padding = (p [2] >> 1) & 0x01 ;
+
+	bitrate = (version == 3 ? bitrate_mpeg1 : bitrate_mpeg2) [3 - layer] [bitrate_index] * 1000 ;
+	rate = samplerate [version == 0 ? 2 : 3 - version] [samplerate_index] ;
+	if (layer == 3)
+		return (12 * bitrate / rate + padding) * 4 ;
+	if (layer == 1 && version != 3)
+		return 72 * bitrate / rate + padding ;
+	return 144 * bitrate / rate + padding ;
+} /* mpeg_frame_size */
+
+static int
 guess_file_type (SF_PRIVATE *psf)
 {	uint32_t buffer [3], format ;
 
@@ -2927,6 +2964,40 @@ retry:
 	 * Check for this last, even after resource forks. */
 	if (psf->id3_header.len == 0 && (format = identify_mpeg (buffer [0])) != 0)
 		return format ;
+
+	/* ID3v2 tags followed by padding and then MPEG frames. */
+	if (psf->id3_header.len > 0 && !psf->is_pipe)
+	{	unsigned char scan [8192] ;
+		sf_count_t remaining ;
+		int scanlen, k ;
+
+		memcpy (scan, buffer, 12) ;
+		scanlen = 12 ;
+
+		remaining = psf->filelength - psf->fileoffset - 12 ;
+		if (remaining > (sf_count_t) sizeof (scan) - 12)
+			remaining = sizeof (scan) - 12 ;
+		if (remaining > 0)
+		{	int read_bytes = psf_binheader_readf (psf, "b", scan + 12, (size_t) remaining) ;
+			if (read_bytes > 0)
+				scanlen += read_bytes ;
+			} ;
+
+		for (k = 0 ; k + 4 <= scanlen ; k++)
+		{	uint32_t marker ;
+			int frame_size ;
+
+			memcpy (&marker, scan + k, sizeof (marker)) ;
+			if (identify_mpeg (marker) == 0)
+				continue ;
+			frame_size = mpeg_frame_size (scan + k) ;
+			if (frame_size <= 0 || k + frame_size + 4 > scanlen)
+				continue ;
+			memcpy (&marker, scan + k + frame_size, sizeof (marker)) ;
+			if (identify_mpeg (marker) != 0)
+				return SF_FORMAT_MPEG ;
+			} ;
+		} ;
 
 	return 0 ;
 } /* guess_file_type */
