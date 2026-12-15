@@ -266,6 +266,10 @@ svx_read_header	(SF_PRIVATE *psf)
 
 					psf_log_printf (psf, " %M : %u\n", marker, chunk_size) ;
 
+					if (chunk_size < 4)
+						return SFE_MALFORMED_FILE ;
+
+					bytecount = 0 ;
 					bytecount += psf_binheader_readf (psf, "E4", &channels) ;
 
 					if (channels == 2 || channels == 4)
@@ -277,7 +281,8 @@ svx_read_header	(SF_PRIVATE *psf)
 					else
 						psf_log_printf (psf, "  Channels : %d *** assuming mono\n", channels) ;
 
-					psf_binheader_readf (psf, "j", chunk_size - bytecount) ;
+					if (chunk_size > (uint32_t) bytecount)
+						psf_binheader_readf (psf, "j", (size_t) (chunk_size - bytecount)) ;
 					break ;
 
 
