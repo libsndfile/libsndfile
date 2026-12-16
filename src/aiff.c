@@ -267,6 +267,25 @@ aiff_open (SF_PRIVATE *psf)
 		if ((SF_CONTAINER (psf->sf.format)) != SF_FORMAT_AIFF)
 			return SFE_BAD_OPEN_FORMAT ;
 
+		/* These codecs can't be opened in SFM_RDWR mode, so fail before the
+		** header of the existing file is rewritten below. The codec is only
+		** known once the header has been read, so subformat can't be used.
+		*/
+		if (psf->file.mode == SFM_RDWR)
+		{	switch (SF_CODEC (psf->sf.format))
+			{	case SF_FORMAT_IMA_ADPCM :
+				case SF_FORMAT_GSM610 :
+				case SF_FORMAT_DWVW_12 :
+				case SF_FORMAT_DWVW_16 :
+				case SF_FORMAT_DWVW_24 :
+				case SF_FORMAT_DWVW_N :
+					return SFE_BAD_MODE_RW ;
+
+				default :
+					break ;
+				} ;
+			} ;
+
 		if (psf->file.mode == SFM_WRITE && (subformat == SF_FORMAT_FLOAT || subformat == SF_FORMAT_DOUBLE))
 		{	if ((psf->peak_info = peak_info_calloc (psf->sf.channels)) == NULL)
 				return SFE_MALLOC_FAILED ;
