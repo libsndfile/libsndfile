@@ -132,7 +132,7 @@ svx_read_header	(SF_PRIVATE *psf)
 {	VHDR_CHUNK		vhdr ;
 	uint32_t		chunk_size, marker ;
 	int				filetype = 0, parsestage = 0, done = 0 ;
-	int 			bytecount = 0, channels ;
+	int 			bytecount = 0, channels, header_bytes ;
 
 	if (psf->filelength > 0xFFFFFFFFLL)
 		psf_log_printf (psf, "Warning : filelength > 0xffffffff. This is bad!!!!\n") ;
@@ -146,7 +146,9 @@ svx_read_header	(SF_PRIVATE *psf)
 	psf->sf.format = SF_FORMAT_SVX ;
 
 	while (! done)
-	{	psf_binheader_readf (psf, "Em4", &marker, &chunk_size) ;
+	{	header_bytes = psf_binheader_readf (psf, "Em4", &marker, &chunk_size) ;
+		if (header_bytes != 8)
+			break ;
 
 		switch (marker)
 		{	case FORM_MARKER :
