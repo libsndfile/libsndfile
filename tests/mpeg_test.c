@@ -485,6 +485,97 @@ mpeg_stereo_seek_test (const char * filename, int format)
 	unlink (filename) ;
 } /* mpeg_stereo_seek_test */
 
+static void
+put_be32 (unsigned char * ptr, unsigned value)
+{	ptr [0] = value >> 24 ;
+	ptr [1] = value >> 16 ;
+	ptr [2] = value >> 8 ;
+	ptr [3] = value ;
+} /* put_be32 */
+
+static void
+mpeg_appledouble_test (void)
+{	/* An MPEG stream without an ID3 tag next to the '._' AppleDouble file
+	** that macOS writes when copying it to a non-HFS volume. The AppleDouble
+	** file holds Finder info and an empty resource fork, which must not make
+	** the MPEG file look like SD2.
+	*/
+	const char * filename = "mpeg_appledouble.mp3" ;
+	const char * rsrc_name = "._mpeg_appledouble.mp3" ;
+	static const char blank [] = "This resource fork intentionally left blank   " ;
+	unsigned char rsrc [0x52 + 0x11E] ;
+	unsigned char * fork = rsrc + 0x52 ;
+	SNDFILE * file ;
+	SF_INFO sfinfo ;
+	FILE * fp ;
+
+	print_test_name (__func__, filename) ;
+
+	memset (rsrc, 0, sizeof (rsrc)) ;
+
+	/* AppleDouble header with a Finder info and a resource fork entry. */
+	put_be32 (rsrc, 0x00051607) ;
+	put_be32 (rsrc + 4, 0x00020000) ;
+	memcpy (rsrc + 8, "Mac OS X        ", 16) ;
+	rsrc [25] = 2 ;
+	put_be32 (rsrc + 26, 9) ;
+	put_be32 (rsrc + 30, 0x32) ;
+	put_be32 (rsrc + 34, 0x20) ;
+	put_be32 (rsrc + 38, 2) ;
+	put_be32 (rsrc + 42, 0x52) ;
+	put_be32 (rsrc + 46, 0x11E) ;
+
+	/* Empty resource fork : a header, some text and a map with no types. */
+	put_be32 (fork, 0x100) ;
+	put_be32 (fork + 4, 0x100) ;
+	put_be32 (fork + 8, 0) ;
+	put_be32 (fork + 12, 0x1E) ;
+	memcpy (fork + 16, blank, sizeof (blank) - 1) ;
+	memcpy (fork + 0x100, fork, 16) ;
+	fork [0x100 + 24] = 0x00 ;
+	fork [0x100 + 25] = 0x1E ;
+	fork [0x100 + 26] = 0x00 ;
+	fork [0x100 + 27] = 0x1E ;
+	fork [0x100 + 28] = 0xFF ;
+	fork [0x100 + 29] = 0xFF ;
+
+	gen_windowed_sine_float (data_out.f, ARRAY_LEN (data_out.f), 0.95) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = SAMPLE_RATE ;
+
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, __LINE__) ;
+	test_write_float_or_die (file, 0, data_out.f, ARRAY_LEN (data_out.f), __LINE__) ;
+	sf_close (file) ;
+
+	if ((fp = fopen (rsrc_name, "wb")) == NULL)
+	{	printf ("\n\nLine %d : fopen ('%s') failed.\n\n", __LINE__, rsrc_name) ;
+		exit (1) ;
+		} ;
+	if (fwrite (rsrc, sizeof (rsrc), 1, fp) != 1)
+	{	printf ("\n\nLine %d : fwrite ('%s') failed.\n\n", __LINE__, rsrc_name) ;
+		exit (1) ;
+		} ;
+	fclose (fp) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_FALSE, __LINE__) ;
+
+	if ((sfinfo.format & SF_FORMAT_TYPEMASK) != SF_FORMAT_MPEG)
+	{	printf ("\n\nLine %d : Format should be MPEG (0x%08x), is 0x%08x.\n\n", __LINE__, SF_FORMAT_MPEG, sfinfo.format) ;
+		exit (1) ;
+		} ;
+
+	test_read_float_or_die (file, 0, data_in.f, ARRAY_LEN (data_in.f), __LINE__) ;
+	sf_close (file) ;
+
+	puts ("ok") ;
+	unlink (filename) ;
+	unlink (rsrc_name) ;
+} /* mpeg_appledouble_test */
+
 
 int
 main (void)
@@ -498,6 +589,7 @@ main (void)
 		mpeg_hostile_double_test () ;
 
 		mpeg_stereo_seek_test ("mpeg_seek.mp3", SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III) ;
+		mpeg_appledouble_test () ;
 		}
 	else
 		puts ("    No MPEG tests because mpg123/lame support was not compiled in.") ;
