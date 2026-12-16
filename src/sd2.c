@@ -33,6 +33,7 @@
 #include	<stdlib.h>
 #include	<string.h>
 #include	<ctype.h>
+#include	<limits.h>
 
 #include	"sndfile.h"
 #include	"sfendian.h"
@@ -365,6 +366,67 @@ read_rsrc_str (const SD2_RSRC *prsrc, int offset, char * buffer, int buffer_len)
 		} ;
 	return ;
 } /* read_rsrc_str */
+
+/* Check that the already opened resource fork looks like it belongs to an
+** SD2 file, ie that it is a Mac OS resource fork holding a 'STR ' resource.
+** Other files have resource forks too, for instance macOS writes a '._'
+** AppleDouble file next to every file it copies to a non-HFS volume.
+*/
+int
+sd2_probe_rsrc_fork (SF_PRIVATE *psf)
+{	SD2_RSRC rsrc ;
+	sf_count_t rsrc_len ;
+	int k, base = 0, is_sd2 = SF_FALSE ;
+
+	memset (&rsrc, 0, sizeof (rsrc)) ;
+
+	psf_use_rsrc (psf, SF_TRUE) ;
+
+	rsrc_len = psf_get_filelen (psf) ;
+	if (rsrc_len < 16 || rsrc_len > INT_MAX)
+		goto probe_rsrc_cleanup ;
+
+	rsrc.rsrc_len = (int) rsrc_len ;
+	if ((rsrc.rsrc_data = calloc (1, rsrc.rsrc_len)) == NULL)
+		goto probe_rsrc_cleanup ;
+
+	psf_fseek (psf, 0, SEEK_SET) ;
+	if (psf_fread (rsrc.rsrc_data, rsrc.rsrc_len, 1, psf) != 1)
+		goto probe_rsrc_cleanup ;
+
+	/* AppleDouble files have the resource fork at offset 0x52. */
+	if (read_rsrc_int (&rsrc, 0) == 0x51607 && read_rsrc_int (&rsrc, 4) == 0x20000)
+		base = 0x52 ;
+
+	rsrc.data_offset = read_rsrc_int (&rsrc, base + 0) ;
+	rsrc.map_offset = read_rsrc_int (&rsrc, base + 4) ;
+	rsrc.data_length = read_rsrc_int (&rsrc, base + 8) ;
+	rsrc.map_length = read_rsrc_int (&rsrc, base + 12) ;
+
+	if (rsrc.data_offset < 0 || rsrc.data_length < 0 || rsrc.map_offset < 0 || rsrc.map_length < 30)
+		goto probe_rsrc_cleanup ;
+
+	if ((sf_count_t) rsrc.data_offset + rsrc.data_length != rsrc.map_offset
+			|| (sf_count_t) base + rsrc.map_offset + rsrc.map_length != rsrc.rsrc_len)
+		goto probe_rsrc_cleanup ;
+
+	rsrc.map_offset += base ;
+	rsrc.type_offset = rsrc.map_offset + 30 ;
+	rsrc.type_count = read_rsrc_short (&rsrc, rsrc.map_offset + 28) + 1 ;
+
+	for (k = 0 ; k < rsrc.type_count && k < (rsrc.rsrc_len - rsrc.type_offset) / 8 ; k++)
+		if (read_rsrc_marker (&rsrc, rsrc.type_offset + k * 8) == STR_MARKER)
+		{	is_sd2 = SF_TRUE ;
+			break ;
+			} ;
+
+probe_rsrc_cleanup :
+	free (rsrc.rsrc_data) ;
+	psf_fseek (psf, 0, SEEK_SET) ;
+	psf_use_rsrc (psf, SF_FALSE) ;
+
+	return is_sd2 ;
+} /* sd2_probe_rsrc_fork */
 
 static int
 sd2_parse_rsrc_fork (SF_PRIVATE *psf)
