@@ -932,6 +932,33 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+#if HAVE_UNISTD_H && HAVE_PIPE
+static void
+truncated_pipe_test (const char *name, const unsigned char *data, int len)
+{	int			pipefd [2] ;
+	SF_INFO		sfinfo ;
+	SNDFILE		*sndfile ;
+
+	print_test_name (__func__, name) ;
+
+	exit_if_true (pipe (pipefd) != 0, "\n\nLine %d : pipe failed.\n", __LINE__) ;
+	exit_if_true (write (pipefd [1], data, len) != len, "\n\nLine %d : write failed.\n", __LINE__) ;
+	close (pipefd [1]) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open_fd (pipefd [0], SFM_READ, &sfinfo, SF_FALSE) ;
+	if (sndfile != NULL)
+	{	sf_close (sndfile) ;
+		close (pipefd [0]) ;
+		printf ("\n\nLine %d : sf_open_fd succeeded on a truncated pipe.\n", __LINE__) ;
+		exit (1) ;
+		} ;
+
+	close (pipefd [0]) ;
+	puts ("ok") ;
+} /* truncated_pipe_test */
+#endif
+
 int
 main (void)
 {
@@ -954,6 +981,24 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+
+#if HAVE_UNISTD_H && HAVE_PIPE
+	{	static const unsigned char sds_data [] =
+		{	0xF0, 0x7E, 0x00, 0x01, 0x00, 0x00, 0x10, 0x4E, 0x44, 0x05, 0x00, 0x00
+			} ;
+		static const unsigned char svx_data [] =
+		{	0x46, 0x4F, 0x52, 0x4D, 0x00, 0x00, 0x80, 0x68, 0x31, 0x36, 0x53, 0x56,
+			0x56, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x40, 0x00,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2B, 0x11, 0x01, 0x00,
+			0x00, 0x00, 0xFF, 0xFF, 0x4E, 0x41, 0x4D, 0x45, 0x00, 0x00, 0x00, 0x0E,
+			0x73, 0x76, 0x78, 0x2D, 0x73, 0x65, 0x65, 0x64, 0x2E, 0x73, 0x76, 0x78,
+			0x00, 0x00
+			} ;
+
+		truncated_pipe_test ("sds", sds_data, sizeof (sds_data)) ;
+		truncated_pipe_test ("svx", svx_data, sizeof (svx_data)) ;
+		} ;
+#endif
 
 	return 0 ;
 } /* main */

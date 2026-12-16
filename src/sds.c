@@ -215,6 +215,7 @@ sds_read_header (SF_PRIVATE *psf, SDS_PRIVATE *psds)
 	unsigned short	sample_no, marker ;
 	unsigned int	samp_period, data_length, sustain_loop_start, sustain_loop_end ;
 	int		bytesread, blockcount ;
+	sf_count_t	readcount ;
 
 	/* Set position to start of file to begin reading header. */
 	bytesread = psf_binheader_readf (psf, "pE211", 0, &marker, &channel, &byte) ;
@@ -279,9 +280,18 @@ sds_read_header (SF_PRIVATE *psf, SDS_PRIVATE *psds)
 	if (byte != 0xF7)
 		psf_log_printf (psf, "bad end : %X\n", byte & 0xFF) ;
 
+	if (bytesread < SDS_DATA_OFFSET)
+	{	psf_log_printf (psf, "Header too short.\n") ;
+		return SFE_MALFORMED_FILE ;
+		} ;
+
 	for (blockcount = 0 ; bytesread < psf->filelength ; blockcount++)
 	{
-		bytesread += (int) psf_fread (&marker, 1, 2, psf) ;
+		readcount = psf_fread (&marker, 1, 2, psf) ;
+		if (readcount != 2)
+			break ;
+
+		bytesread += (int) readcount ;
 
 		if (marker == 0)
 			break ;
