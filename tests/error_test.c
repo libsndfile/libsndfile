@@ -932,6 +932,80 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static size_t
+read_file_or_die (const char *filename, unsigned char *buffer, size_t len, int line_num)
+{	FILE	*file ;
+	size_t	count ;
+
+	file = fopen (filename, "rb") ;
+	exit_if_true (file == NULL, "\n\nLine %d : could not open file '%s'\n\n", line_num, filename) ;
+
+	count = fread (buffer, 1, len, file) ;
+	fclose (file) ;
+
+	exit_if_true (count == len, "\n\nLine %d : file '%s' does not fit the buffer.\n", line_num, filename) ;
+
+	return count ;
+} /* read_file_or_die */
+
+static void
+rdwr_open_failure_check (const char *filename, int format, int line_num)
+{	static unsigned char	before [1 << 14], after [1 << 14] ;
+	size_t		before_len, after_len ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+
+	before_len = read_file_or_die (filename, before, sizeof (before), line_num) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_RDWR, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_RDWR) with format 0x%08x should have failed.\n", line_num, filename, format
+		) ;
+
+	after_len = read_file_or_die (filename, after, sizeof (after), line_num) ;
+	exit_if_true (after_len != before_len || memcmp (before, after, before_len) != 0,
+		"\n\nLine %d : the failed SFM_RDWR open modified '%s' (format 0x%08x).\n", line_num, filename, format
+		) ;
+} /* rdwr_open_failure_check */
+
+static void
+rdwr_open_failure_test (void)
+{	/* These encodings can be written and read, but not opened in SFM_RDWR
+	** mode. The failed SFM_RDWR open must leave the file as it was.
+	*/
+	static const int formats [] =
+	{	SF_FORMAT_CAF | SF_FORMAT_ALAC_16,
+		SF_FORMAT_CAF | SF_FORMAT_ALAC_24,
+		SF_FORMAT_W64 | SF_FORMAT_IMA_ADPCM,
+		SF_FORMAT_W64 | SF_FORMAT_MS_ADPCM,
+		SF_FORMAT_W64 | SF_FORMAT_GSM610,
+		} ;
+	static short	data [1000] ;
+	const char	*filename = "rdwr_fail.snd" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+	int			k ;
+
+	print_test_name (__func__, "") ;
+
+	for (k = 0 ; k < ARRAY_LEN (data) ; k++)
+		data [k] = (short) ((k * 37) % 2000 - 1000) ;
+
+	for (k = 0 ; k < ARRAY_LEN (formats) ; k++)
+	{	sf_info_setup (&sfinfo, formats [k], 8000, 1) ;
+		sndfile = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, __LINE__) ;
+		test_write_short_or_die (sndfile, 0, data, ARRAY_LEN (data), __LINE__) ;
+		sf_close (sndfile) ;
+
+		rdwr_open_failure_check (filename, formats [k], __LINE__) ;
+		} ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* rdwr_open_failure_test */
+
 int
 main (void)
 {
@@ -954,6 +1028,8 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+
+	rdwr_open_failure_test () ;
 
 	return 0 ;
 } /* main */

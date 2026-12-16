@@ -138,6 +138,13 @@ caf_open (SF_PRIVATE *psf)
 		if (format != SF_FORMAT_CAF)
 			return	SFE_BAD_OPEN_FORMAT ;
 
+		/* ALAC can't be opened in SFM_RDWR mode, so fail before the header
+		** of the existing file is rewritten below.
+		*/
+		if (psf->file.mode == SFM_RDWR && (subformat == SF_FORMAT_ALAC_16 || subformat == SF_FORMAT_ALAC_20
+					|| subformat == SF_FORMAT_ALAC_24 || subformat == SF_FORMAT_ALAC_32))
+			return SFE_BAD_MODE_RW ;
+
 		psf->blockwidth = (sf_count_t) psf->bytewidth * psf->sf.channels ;
 
 		if (psf->file.mode != SFM_RDWR || psf->filelength < 44)
