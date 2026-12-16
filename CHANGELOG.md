@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `SFC_GET_BROADCAST_INFO` and `SFC_GET_CART_INFO` reporting a
   `coding_history_size` / `tag_text_size` larger than the text copied into the
   caller's struct (PR #1216)
+* A failed `SFM_RDWR` open rewriting the header of the file, for example of
+  IMA ADPCM, GSM 6.10 and DWVW AIFF, IMA ADPCM and GSM 6.10 WAV and ALAC CAF
+  files, which can't be opened in that mode. ALAC CAF files could not be
+  opened at all afterwards
 
 ## [1.2.2] - 2023-08-13
 

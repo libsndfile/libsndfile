@@ -975,14 +975,36 @@ rdwr_open_failure_test (void)
 	** mode. The failed SFM_RDWR open must leave the file as it was.
 	*/
 	static const int formats [] =
-	{	SF_FORMAT_CAF | SF_FORMAT_ALAC_16,
+	{	SF_FORMAT_WAV | SF_FORMAT_IMA_ADPCM,
+		SF_FORMAT_WAV | SF_FORMAT_MS_ADPCM,
+		SF_FORMAT_WAV | SF_FORMAT_GSM610,
+		SF_FORMAT_AIFF | SF_FORMAT_IMA_ADPCM,
+		SF_FORMAT_AIFF | SF_FORMAT_GSM610,
+		SF_FORMAT_AIFF | SF_FORMAT_DWVW_16,
+		SF_FORMAT_AIFF | SF_FORMAT_DWVW_24,
+		SF_FORMAT_CAF | SF_FORMAT_ALAC_16,
 		SF_FORMAT_CAF | SF_FORMAT_ALAC_24,
 		SF_FORMAT_W64 | SF_FORMAT_IMA_ADPCM,
 		SF_FORMAT_W64 | SF_FORMAT_MS_ADPCM,
 		SF_FORMAT_W64 | SF_FORMAT_GSM610,
 		} ;
+	static const int aiff_formats [] =
+	{	SF_FORMAT_AIFF | SF_FORMAT_IMA_ADPCM,
+		SF_FORMAT_AIFF | SF_FORMAT_GSM610,
+		SF_FORMAT_AIFF | SF_FORMAT_DWVW_16,
+		SF_FORMAT_AIFF | SF_FORMAT_DWVW_24,
+		} ;
+	static const char nist_header [] =
+		"NIST_1A\n   1024\n"
+		"channel_count -i 0\n"
+		"sample_rate -i 8000\n"
+		"sample_n_bytes -i 2\n"
+		"sample_byte_format -s2 01\n"
+		"sample_coding -s3 pcm\n"
+		"end_head\n" ;
+	static unsigned char nist_data [1024 + 16] ;
 	static short	data [1000] ;
-	const char	*filename = "rdwr_fail.snd" ;
+	const char	*filename = "rdwr_fail.snd", *nist_file = "rdwr_fail.nist" ;
 	SNDFILE		*sndfile ;
 	SF_INFO		sfinfo ;
 	int			k ;
@@ -1001,7 +1023,35 @@ rdwr_open_failure_test (void)
 		rdwr_open_failure_check (filename, formats [k], __LINE__) ;
 		} ;
 
+	/* aiff_open () rewrote the header before the codec rejected SFM_RDWR,
+	** which only changed files with a string chunk and no audio data.
+	*/
+	for (k = 0 ; k < ARRAY_LEN (aiff_formats) ; k++)
+	{	sf_info_setup (&sfinfo, aiff_formats [k], 8000, 1) ;
+		sndfile = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, __LINE__) ;
+		exit_if_true (sf_set_string (sndfile, SF_STR_TITLE, "title") != 0,
+			"\n\nLine %d : sf_set_string failed.\n", __LINE__
+			) ;
+		sf_close (sndfile) ;
+
+		rdwr_open_failure_check (filename, aiff_formats [k], __LINE__) ;
+		} ;
+
 	unlink (filename) ;
+
+	/* A channel count of zero is only rejected after nist_open () returns,
+	** and rewriting the header on close then divided by zero.
+	*/
+	memset (nist_data, ' ', 1024) ;
+	memcpy (nist_data, nist_header, sizeof (nist_header) - 1) ;
+	dump_data_to_file (nist_file, nist_data, sizeof (nist_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (nist_file, SFM_RDWR, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_RDWR) with zero channels should have failed.\n", __LINE__, nist_file
+		) ;
+	unlink (nist_file) ;
 
 	puts ("ok") ;
 } /* rdwr_open_failure_test */
