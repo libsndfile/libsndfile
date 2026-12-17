@@ -502,3 +502,15 @@ sfe_codec_name (int format)
 		} ;
 	return "unknown" ;
 } /* sfe_codec_name */
+
+const char *
+sfe_interop_mode_name (int interop_mode)
+{
+	switch (interop_mode)
+	{	case SF_INTEROP_MODE_DEFAULT : return "default" ;
+		case SF_INTEROP_MODE_APPLE : return "Apple" ;
+		case SF_INTEROP_MODE_FLAC : return "flac" ;
+		default : break ;
+		} ;
+	return "unknown" ;
+}
