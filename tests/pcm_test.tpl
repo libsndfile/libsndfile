@@ -322,6 +322,26 @@ pcm_test_[+ (get "name") +] (const char *filename, int filetype, uint64_t hash)
 			exit (1) ;
 			} ;
 
+	/* Check normalized PCM-24 reads across the vector threshold and all four tails. */
+	if ((filetype & SF_FORMAT_SUBMASK) == SF_FORMAT_PCM_24)
+	{	sf_command (file, SFC_SET_NORM_FLOAT, NULL, SF_TRUE) ;
+		for (int n = 63 ; n <= 67 ; n++)
+		{	test_seek_or_die (file, 0, SEEK_SET, 0, 1, __LINE__) ;
+			for (k = 0 ; k < n + 2 ; k++)
+				float_in [k] = 2.0f ;
+			test_read_float_or_die (file, 0, float_in + 1, n, __LINE__) ;
+			for (k = 0 ; k < n ; k++)
+				if (float_in [k + 1] != float_out [k] / 8388608.0f)
+				{	printf ("\n\nLine %d: Incorrect PCM-24 sample %d of %d.\n", __LINE__, k, n) ;
+					exit (1) ;
+					} ;
+			if (float_in [0] != 2.0f || float_in [n + 1] != 2.0f)
+			{	printf ("\n\nLine %d: PCM-24 read wrote outside %d samples.\n", __LINE__, n) ;
+				exit (1) ;
+				} ;
+			} ;
+		} ;
+
 	sf_close (file) ;
 
 	/*--------------------------------------------------------------------------
