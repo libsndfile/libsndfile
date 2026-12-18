@@ -135,6 +135,15 @@ Exit:
 	- the decoded samples are interleaved into the output buffer in the order they arrive in
 	  the bitstream
 */
+static uint64_t
+alac_avail_bits (const struct BitBuffer * bits)
+{
+	if (bits->cur >= bits->end)
+		return 0 ;
+
+	return (uint64_t) (bits->end - bits->cur) * 8u - bits->bitIndex ;
+}
+
 int32_t
 alac_decode (ALAC_DECODER *p, struct BitBuffer * bits, int32_t * sampleBuffer, uint32_t numSamples, uint32_t * outNumSamples)
 {
@@ -244,8 +253,10 @@ alac_decode (ALAC_DECODER *p, struct BitBuffer * bits, int32_t * sampleBuffer, u
 					// if shift active, skip the shift buffer but remember where it starts
 					if (bytesShifted != 0)
 					{
+						uint64_t shiftBitsCount = (uint64_t) bytesShifted * 8u * (uint32_t) numSamples ;
+						RequireAction (shiftBitsCount <= alac_avail_bits (bits), status = kALAC_ParamError ; goto Exit ;) ;
 						shiftBits = *bits ;
-						BitBufferAdvance (bits, (bytesShifted * 8) * numSamples) ;
+						BitBufferAdvance (bits, (uint32_t) shiftBitsCount) ;
 					}
 
 					// decompress
@@ -269,6 +280,8 @@ alac_decode (ALAC_DECODER *p, struct BitBuffer * bits, int32_t * sampleBuffer, u
 					//Assert (bytesShifted == 0) ;
 
 					// uncompressed frame, copy data into the mix buffer to use common output code
+					RequireAction ((uint64_t) chanBits * (uint32_t) numSamples <= alac_avail_bits (bits),
+						status = kALAC_ParamError ; goto Exit ;) ;
 					shift = 32 - chanBits ;
 					if (chanBits <= 16)
 					{
@@ -409,8 +422,10 @@ alac_decode (ALAC_DECODER *p, struct BitBuffer * bits, int32_t * sampleBuffer, u
 					// if shift active, skip the interleaved shifted values but remember where they start
 					if (bytesShifted != 0)
 					{
+						uint64_t shiftBitsCount = (uint64_t) bytesShifted * 8u * 2u * (uint32_t) numSamples ;
+						RequireAction (shiftBitsCount <= alac_avail_bits (bits), status = kALAC_ParamError ; goto Exit ;) ;
 						shiftBits = *bits ;
-						BitBufferAdvance (bits, (bytesShifted * 8) * 2 * numSamples) ;
+						BitBufferAdvance (bits, (uint32_t) shiftBitsCount) ;
 					}
 
 					// decompress and run predictor for "left" channel
@@ -451,6 +466,8 @@ alac_decode (ALAC_DECODER *p, struct BitBuffer * bits, int32_t * sampleBuffer, u
 
 					// uncompressed frame, copy data into the mix buffers to use common output code
 					chanBits = p->mConfig.bitDepth ;
+					RequireAction ((uint64_t) chanBits * 2u * (uint32_t) numSamples <= alac_avail_bits (bits),
+						status = kALAC_ParamError ; goto Exit ;) ;
 					shift = 32 - chanBits ;
 					if (chanBits <= 16)
 					{
