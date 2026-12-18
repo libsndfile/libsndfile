@@ -932,6 +932,208 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+/*
+**	Helper to append big-endian integers and packed bits when building minimal
+**	CAF/ALAC test files.
+*/
+
+static void
+alac_put_be16 (unsigned char *p, unsigned int v)
+{	p [0] = (unsigned char) (v >> 8) ;
+	p [1] = (unsigned char) (v & 0xff) ;
+} /* alac_put_be16 */
+
+static void
+alac_put_be32 (unsigned char *p, unsigned int v)
+{	alac_put_be16 (p, v >> 16) ;
+	alac_put_be16 (p + 2, v & 0xffff) ;
+} /* alac_put_be32 */
+
+static void
+alac_put_be64 (unsigned char *p, unsigned int v)
+{	alac_put_be32 (p, 0) ;
+	alac_put_be32 (p + 4, v) ;
+} /* alac_put_be64 */
+
+static void
+alac_bw_put (unsigned char *buf, unsigned int *bitpos, unsigned int val, int nbits)
+{	int i ;
+
+	for (i = nbits - 1 ; i >= 0 ; i--)
+	{	if ((val >> i) & 1u)
+			buf [*bitpos >> 3] |= (unsigned char) (1u << (7 - (*bitpos & 7))) ;
+		(*bitpos)++ ;
+		} ;
+} /* alac_bw_put */
+
+/*
+**	Write a minimal 1-channel CAF/ALAC file containing 1 or 2 raw packets.
+*/
+
+static unsigned int
+build_alac_test_caf (unsigned char *out, unsigned int fmt_flags, unsigned char bit_depth,
+		const unsigned char *pkt1, unsigned int pkt1_len,
+		const unsigned char *pkt2, unsigned int pkt2_len)
+{	unsigned char *p = out ;
+	unsigned int num_packets = pkt2 ? 2 : 1 ;
+	unsigned int pakt_payload_len = (pkt1_len >= 128 ? 2 : 1) + (pkt2 ? (pkt2_len >= 128 ? 2 : 1) : 0) ;
+	unsigned int data_len = 4 + pkt1_len + (pkt2 ? pkt2_len : 0) ;
+	/* 44100.0 as IEEE-754 big-endian double */
+	static const unsigned char srate_44100 [8] = { 0x40, 0xE5, 0x88, 0x80, 0x00, 0x00, 0x00, 0x00 } ;
+
+	/* caff header */
+	memcpy (p, "caff", 4) ; p += 4 ;
+	alac_put_be16 (p, 1) ; p += 2 ;
+	alac_put_be16 (p, 0) ; p += 2 ;
+
+	/* desc chunk (32 bytes) */
+	memcpy (p, "desc", 4) ; p += 4 ;
+	alac_put_be64 (p, 32) ; p += 8 ;
+	memcpy (p, srate_44100, 8) ; p += 8 ;
+	memcpy (p, "alac", 4) ; p += 4 ;
+	alac_put_be32 (p, fmt_flags) ; p += 4 ;
+	alac_put_be32 (p, 0) ; p += 4 ;
+	alac_put_be32 (p, 4096) ; p += 4 ;
+	alac_put_be32 (p, 1) ; p += 4 ;
+	alac_put_be32 (p, 0) ; p += 4 ;
+
+	/* kuki chunk (24-byte ALACSpecificConfig) */
+	memcpy (p, "kuki", 4) ; p += 4 ;
+	alac_put_be64 (p, 24) ; p += 8 ;
+	alac_put_be32 (p, 4096) ; p += 4 ;
+	*p++ = 0 ; *p++ = bit_depth ; *p++ = 40 ; *p++ = 10 ; *p++ = 14 ; *p++ = 1 ;
+	alac_put_be16 (p, 255) ; p += 2 ;
+	alac_put_be32 (p, 0) ; p += 4 ;
+	alac_put_be32 (p, 0) ; p += 4 ;
+	alac_put_be32 (p, 44100) ; p += 4 ;
+
+	/* pakt chunk */
+	memcpy (p, "pakt", 4) ; p += 4 ;
+	alac_put_be64 (p, 24 + pakt_payload_len) ; p += 8 ;
+	alac_put_be64 (p, num_packets) ; p += 8 ;
+	alac_put_be64 (p, num_packets * 64) ; p += 8 ;
+	alac_put_be32 (p, 0) ; p += 4 ;
+	alac_put_be32 (p, 0) ; p += 4 ;
+	if (pkt1_len >= 128)
+		*p++ = (unsigned char) (0x80 | (pkt1_len >> 7)) ;
+	*p++ = (unsigned char) (pkt1_len & 0x7f) ;
+	if (pkt2)
+	{	if (pkt2_len >= 128)
+			*p++ = (unsigned char) (0x80 | (pkt2_len >> 7)) ;
+		*p++ = (unsigned char) (pkt2_len & 0x7f) ;
+		} ;
+
+	/* data chunk */
+	memcpy (p, "data", 4) ; p += 4 ;
+	alac_put_be64 (p, data_len) ; p += 8 ;
+	alac_put_be32 (p, 0) ; p += 4 ;
+	memcpy (p, pkt1, pkt1_len) ; p += pkt1_len ;
+	if (pkt2)
+	{	memcpy (p, pkt2, pkt2_len) ;
+		p += pkt2_len ;
+		} ;
+
+	return (unsigned int) (p - out) ;
+} /* build_alac_test_caf */
+
+static void
+alac_truncated_packet_test (void)
+{	const char *filename = "alac_truncated.caf" ;
+	unsigned char caf [512] ;
+	unsigned char pkt1 [256], pkt2 [16] ;
+	unsigned int bitpos, pkt1_len, caf_len ;
+	SNDFILE *sndfile ;
+	SF_INFO sfinfo ;
+	short s1 [64], s2 [64] ;
+	sf_count_t count ;
+	int k ;
+
+	print_test_name (__func__, filename) ;
+
+	/*
+	**	Case 1: Packet 1 is a valid 64-sample uncompressed 16-bit frame (0x1234).
+	**	Packet 2 is an 8-byte truncated uncompressed frame claiming 64 samples.
+	**	Decoding Packet 2 must fail instead of reading past its end into Packet 1's
+	**	stale bytes in byte_buffer.
+	*/
+	memset (pkt1, 0, sizeof (pkt1)) ;
+	bitpos = 0 ;
+	alac_bw_put (pkt1, &bitpos, 0, 3) ;	/* ID_SCE */
+	alac_bw_put (pkt1, &bitpos, 0, 4) ;	/* tag */
+	alac_bw_put (pkt1, &bitpos, 0, 12) ;	/* unused */
+	alac_bw_put (pkt1, &bitpos, 9, 4) ;	/* partialFrame=1, bytesShifted=0, escapeFlag=1 */
+	alac_bw_put (pkt1, &bitpos, 64, 32) ;	/* numSamples */
+	for (k = 0 ; k < 64 ; k++)
+		alac_bw_put (pkt1, &bitpos, 0x1234, 16) ;
+	alac_bw_put (pkt1, &bitpos, 7, 3) ;	/* ID_END */
+	pkt1_len = (bitpos + 7) / 8 ;
+
+	memset (pkt2, 0, sizeof (pkt2)) ;
+	bitpos = 0 ;
+	alac_bw_put (pkt2, &bitpos, 0, 3) ;
+	alac_bw_put (pkt2, &bitpos, 0, 4) ;
+	alac_bw_put (pkt2, &bitpos, 0, 12) ;
+	alac_bw_put (pkt2, &bitpos, 9, 4) ;
+	alac_bw_put (pkt2, &bitpos, 64, 32) ;
+
+	caf_len = build_alac_test_caf (caf, 1, 16, pkt1, pkt1_len, pkt2, 8) ;
+	dump_data_to_file (filename, caf, caf_len) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s') failed : %s\n", __LINE__, filename, sf_strerror (NULL)
+		) ;
+
+	count = sf_readf_short (sndfile, s1, 64) ;
+	exit_if_true (count != 64 || s1 [0] != 0x1234 || s1 [63] != 0x1234,
+		"\n\nLine %d : expected 64 valid samples (0x1234), got %d (0x%04x)\n", __LINE__, (int) count, (unsigned short) s1 [0]
+		) ;
+
+	memset (s2, 0, sizeof (s2)) ;
+	count = sf_readf_short (sndfile, s2, 64) ;
+	exit_if_true (count != 0,
+		"\n\nLine %d : truncated uncompressed ALAC packet returned %d samples.\n", __LINE__, (int) count
+		) ;
+
+	sf_close (sndfile) ;
+
+	/*
+	**	Case 2: 24-bit compressed frame with bytesShifted=1 claiming 64 samples
+	**	(needs 64 shift bytes) inside a 12-byte packet. Must be rejected cleanly.
+	*/
+	memset (pkt2, 0, sizeof (pkt2)) ;
+	bitpos = 0 ;
+	alac_bw_put (pkt2, &bitpos, 0, 3) ;	/* ID_SCE */
+	alac_bw_put (pkt2, &bitpos, 0, 4) ;
+	alac_bw_put (pkt2, &bitpos, 0, 12) ;
+	alac_bw_put (pkt2, &bitpos, 10, 4) ;	/* partialFrame=1, bytesShifted=1, escapeFlag=0 */
+	alac_bw_put (pkt2, &bitpos, 64, 32) ;	/* numSamples */
+	alac_bw_put (pkt2, &bitpos, 0, 8) ;	/* mixBits */
+	alac_bw_put (pkt2, &bitpos, 0, 8) ;	/* mixRes */
+	alac_bw_put (pkt2, &bitpos, 0, 8) ;	/* modeU/denShiftU */
+	alac_bw_put (pkt2, &bitpos, 0x80, 8) ;	/* pbFactorU=4, numU=0 */
+
+	caf_len = build_alac_test_caf (caf, 3, 24, pkt2, 12, NULL, 0) ;
+	dump_data_to_file (filename, caf, caf_len) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s') failed : %s\n", __LINE__, filename, sf_strerror (NULL)
+		) ;
+
+	count = sf_readf_short (sndfile, s2, 64) ;
+	exit_if_true (count != 0,
+		"\n\nLine %d : truncated shifted ALAC packet returned %d samples.\n", __LINE__, (int) count
+		) ;
+
+	sf_close (sndfile) ;
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* alac_truncated_packet_test */
+
 int
 main (void)
 {
@@ -954,6 +1156,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	alac_truncated_packet_test () ;
 
 	return 0 ;
 } /* main */
