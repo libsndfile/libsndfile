@@ -125,12 +125,16 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 			ib2 = top - pout [-2] ;
 			ib3 = top - pout [-3] ;
 
-			sum1 = (denhalf - ia0 * ib0 - ia1 * ib1 - ia2 * ib2 - ia3 * ib3) >> denshift ;
+			/* Apple's reference lets this sum wrap in 32 bits and the decoder
+			** has to reproduce the encoder's result exactly, so wrap without
+			** signed overflow. */
+			sum1 = (int32_t) ((uint32_t) denhalf - (uint32_t) ia0 * ib0 - (uint32_t) ia1 * ib1
+					- (uint32_t) ia2 * ib2 - (uint32_t) ia3 * ib3) >> denshift ;
 
 			del = pc1 [j] ;
 			del0 = del ;
 			sg = sign_of_int (del) ;
-			del += top + sum1 ;
+			del = (int32_t) ((uint32_t) del + (uint32_t) top + (uint32_t) sum1) ;
 
 			out [j] = arith_shift_left (del, chanshift) >> chanshift ;
 
@@ -218,13 +222,15 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 			b7 = top - (*pout) ;
 			pout += 8 ;
 
-			sum1 = (denhalf - a0 * b0 - a1 * b1 - a2 * b2 - a3 * b3
-					- a4 * b4 - a5 * b5 - a6 * b6 - a7 * b7) >> denshift ;
+			/* Wraps like the numactive == 4 case above. */
+			sum1 = (int32_t) ((uint32_t) denhalf - (uint32_t) a0 * b0 - (uint32_t) a1 * b1
+					- (uint32_t) a2 * b2 - (uint32_t) a3 * b3 - (uint32_t) a4 * b4
+					- (uint32_t) a5 * b5 - (uint32_t) a6 * b6 - (uint32_t) a7 * b7) >> denshift ;
 
 			del = pc1 [j] ;
 			del0 = del ;
 			sg = sign_of_int (del) ;
-			del += top + sum1 ;
+			del = (int32_t) ((uint32_t) del + (uint32_t) top + (uint32_t) sum1) ;
 
 			out [j] = arith_shift_left (del, chanshift) >> chanshift ;
 
@@ -343,13 +349,16 @@ unpc_block (const int32_t * pc1, int32_t * out, int32_t num, int16_t * coefs, in
 			pout = out + j - 1 ;
 			top = out [j-lim] ;
 
+			/* Wraps like the unrolled cases above. */
 			for (k = 0 ; k < numactive ; k++)
-				sum1 += coefs [k] * (pout [-k] - top) ;
+				sum1 = (int32_t) ((uint32_t) sum1
+						+ (uint32_t) coefs [k] * ((uint32_t) pout [-k] - (uint32_t) top)) ;
 
 			del = pc1 [j] ;
 			del0 = del ;
 			sg = sign_of_int (del) ;
-			del += top + ((sum1 + denhalf) >> denshift) ;
+			sum1 = (int32_t) ((uint32_t) sum1 + (uint32_t) denhalf) >> denshift ;
+			del = (int32_t) ((uint32_t) del + (uint32_t) top + (uint32_t) sum1) ;
 			out [j] = arith_shift_left (del, chanshift) >> chanshift ;
 
 			if (sg > 0)
