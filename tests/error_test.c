@@ -954,7 +954,12 @@ sd2_rsrc_get_u32 (const unsigned char * ptr)
 static void
 sd2_bad_rsrc_test (void)
 {	static const char *filename = "bad_rsrc.sd2" ;
+#if defined (__APPLE__)
+	/* On macOS libsndfile keeps the resource fork in the file itself. */
+	static const char *rsrc_name = "bad_rsrc.sd2/..namedfork/rsrc" ;
+#else
 	static const char *rsrc_name = "._bad_rsrc.sd2" ;
+#endif
 
 	static short	data [10] ;
 	unsigned char	good [1024], rsrc [1024] ;
@@ -1030,7 +1035,9 @@ sd2_bad_rsrc_test (void)
 		} ;
 
 	unlink (filename) ;
+#if !defined (__APPLE__)
 	unlink (rsrc_name) ;
+#endif
 
 	puts ("ok") ;
 } /* sd2_bad_rsrc_test */
