@@ -119,6 +119,7 @@ wavlike_msadpcm_init	(SF_PRIVATE *psf, int blockalign, int samplesperblock)
 {	MSADPCM_PRIVATE	*pms ;
 	unsigned int	pmssize ;
 	int				count ;
+	sf_count_t		remaindersize ;
 
 	if (psf->codec_data != NULL)
 	{	psf_log_printf (psf, "*** psf->codec_data is not NULL.\n") ;
@@ -161,7 +162,8 @@ wavlike_msadpcm_init	(SF_PRIVATE *psf, int blockalign, int samplesperblock)
 	if (psf->file.mode == SFM_READ)
 	{	pms->dataremaining = psf->datalength ;
 
-		if (psf->datalength % pms->blocksize)
+		remaindersize = psf->datalength % pms->blocksize ;
+		if (remaindersize)
 			pms->blocks = psf->datalength / pms->blocksize + 1 ;
 		else
 			pms->blocks = psf->datalength / pms->blocksize ;
@@ -173,6 +175,8 @@ wavlike_msadpcm_init	(SF_PRIVATE *psf, int blockalign, int samplesperblock)
 			} ;
 
 		psf->sf.frames = (psf->datalength / pms->blocksize) * pms->samplesperblock ;
+		if (remaindersize > (6 * pms->channels))
+			psf->sf.frames += 2 * (remaindersize - 6 * pms->channels) / pms->channels ;
 
 		msadpcm_decode_block (psf, pms) ;
 
