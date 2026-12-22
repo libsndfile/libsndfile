@@ -54,6 +54,14 @@ main (void)
 	read_past_end_test ("dwvw24.raw", SF_FORMAT_RAW | SF_FORMAT_DWVW_24) ;
 	read_past_end_test ("vox_adpcm.raw", SF_FORMAT_RAW | SF_FORMAT_VOX_ADPCM) ;
 
+	/* The 12 bit flavour is carried by an AIFC 'DWVW' chunk. It used to be
+	** the only DWVW subformat whose codec was never initialised, so writing
+	** produced a file with no audio data and reading a valid file returned
+	** no frames. */
+	dwvw_test ("dwvw12.aiff", SF_FORMAT_AIFF | SF_FORMAT_DWVW_12, 12) ;
+	dwvw_test ("dwvw16.aiff", SF_FORMAT_AIFF | SF_FORMAT_DWVW_16, 16) ;
+	dwvw_test ("dwvw24.aiff", SF_FORMAT_AIFF | SF_FORMAT_DWVW_24, 24) ;
+
 	return 0 ;
 } /* main */
 
