@@ -373,6 +373,11 @@ voc_read_header	(SF_PRIVATE *psf)
 
 		psf_log_printf (psf, "  fourbytes   : %X\n", fourbytes) ;
 
+		if (channels == 0)
+		{	psf_log_printf (psf, "*** Error : zero channel count.\n") ;
+			return SFE_CHANNEL_COUNT_ZERO ;
+			} ;
+
 		psf->sf.channels = channels ;
 
 		psf->dataoffset = offset ;
