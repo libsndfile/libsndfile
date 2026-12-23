@@ -177,3 +177,101 @@ test_double_convert (void)
 	puts ("ok") ;
 } /* test_double_convert */
 
+static int
+nonfinite_double_equal (double a, double b)
+{	if (signbit (a) != signbit (b))
+		return 0 ;
+
+	if (isnan (a) || isnan (b))
+		return isnan (a) && isnan (b) ;
+
+	return a == b ;
+} /* nonfinite_double_equal */
+
+void
+test_double_nonfinite (void)
+{	const struct
+	{	double value ;
+		unsigned char le [8] ;
+		unsigned char be [8] ;
+	} data [] =
+	{	{	INFINITY,
+			{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x7F },
+			{ 0x7F, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
+		{	-INFINITY,
+			{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0xFF },
+			{ 0xFF, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
+		{	copysign ((double) NAN, 1.0),
+			{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x7F },
+			{ 0x7F, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
+		{	copysign ((double) NAN, -1.0),
+			{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0xFF },
+			{ 0xFF, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
+		} ;
+
+	int k ;
+
+	print_test_name (__func__) ;
+
+	for (k = 0 ; k < ARRAY_LEN (data) ; k++)
+	{	unsigned char bytes [8] ;
+		double test ;
+
+		double64_le_write (data [k].value, bytes) ;
+
+		if (memcmp (bytes, data [k].le, sizeof (bytes)) != 0)
+		{	printf ("\n\nLine %d : Test %d, little endian bytes %02X %02X %02X %02X %02X %02X %02X %02X, expected %02X %02X %02X %02X %02X %02X %02X %02X.\n\n",
+				__LINE__, k,
+				bytes [0], bytes [1], bytes [2], bytes [3], bytes [4], bytes [5], bytes [6], bytes [7],
+				data [k].le [0], data [k].le [1], data [k].le [2], data [k].le [3],
+				data [k].le [4], data [k].le [5], data [k].le [6], data [k].le [7]) ;
+			exit (1) ;
+			} ;
+
+		test = double64_le_read (bytes) ;
+
+		if (! nonfinite_double_equal (test, data [k].value))
+		{	printf ("\n\nLine %d : Test %d, little endian error %.15g -> %.15g.\n\n", __LINE__, k, data [k].value, test) ;
+			exit (1) ;
+			} ;
+
+		double64_be_write (data [k].value, bytes) ;
+
+		if (memcmp (bytes, data [k].be, sizeof (bytes)) != 0)
+		{	printf ("\n\nLine %d : Test %d, big endian bytes %02X %02X %02X %02X %02X %02X %02X %02X, expected %02X %02X %02X %02X %02X %02X %02X %02X.\n\n",
+				__LINE__, k,
+				bytes [0], bytes [1], bytes [2], bytes [3], bytes [4], bytes [5], bytes [6], bytes [7],
+				data [k].be [0], data [k].be [1], data [k].be [2], data [k].be [3],
+				data [k].be [4], data [k].be [5], data [k].be [6], data [k].be [7]) ;
+			exit (1) ;
+			} ;
+
+		test = double64_be_read (bytes) ;
+
+		if (! nonfinite_double_equal (test, data [k].value))
+		{	printf ("\n\nLine %d : Test %d, big endian error %.15g -> %.15g.\n\n", __LINE__, k, data [k].value, test) ;
+			exit (1) ;
+			} ;
+
+		} ;
+
+	/* Exercise the lower-mantissa NaN path (upper == 0, lower != 0). */
+	{	static const unsigned char nan_le [8] = { 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x7F } ;
+		static const unsigned char nan_be [8] = { 0x7F, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 } ;
+		double test ;
+
+		test = double64_le_read (nan_le) ;
+		if (! isnan (test) || signbit (test))
+		{	printf ("\n\nLine %d : Lower-mantissa NaN little endian error %.15g.\n\n", __LINE__, test) ;
+			exit (1) ;
+			} ;
+
+		test = double64_be_read (nan_be) ;
+		if (! isnan (test) || signbit (test))
+		{	printf ("\n\nLine %d : Lower-mantissa NaN big endian error %.15g.\n\n", __LINE__, test) ;
+			exit (1) ;
+			} ;
+		} ;
+
+	puts ("ok") ;
+} /* test_double_nonfinite */

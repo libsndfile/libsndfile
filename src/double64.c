@@ -295,6 +295,12 @@ double64_be_read (const unsigned char *cptr)
 	if (exponent == 0 && upper == 0 && lower == 0)
 		return 0.0 ;
 
+	if (exponent == 0x7FF)
+	{	/* Maximal exponent: an infinity, or a NaN when the mantissa is set. */
+		dvalue = (upper || lower) ? (double) NAN : (double) INFINITY ;
+		return copysign (dvalue, negative ? -1.0 : 1.0) ;
+		} ;
+
 	dvalue = upper + lower / ((double) 0x1000000) ;
 	dvalue += 0x10000000 ;
 
@@ -328,6 +334,12 @@ double64_le_read (const unsigned char *cptr)
 	if (exponent == 0 && upper == 0 && lower == 0)
 		return 0.0 ;
 
+	if (exponent == 0x7FF)
+	{	/* Maximal exponent: an infinity, or a NaN when the mantissa is set. */
+		dvalue = (upper || lower) ? (double) NAN : (double) INFINITY ;
+		return copysign (dvalue, negative ? -1.0 : 1.0) ;
+		} ;
+
 	dvalue = upper + lower / ((double) 0x1000000) ;
 	dvalue += 0x10000000 ;
 
@@ -355,9 +367,20 @@ double64_be_write (double in, unsigned char *out)
 	if (fabs (in) < 1e-30)
 		return ;
 
-	if (in < 0.0)
+	if (signbit (in))
 	{	in *= -1.0 ;
 		out [0] |= 0x80 ;
+		} ;
+
+	if (! isfinite (in))
+	{	/*
+		**	frexp () leaves the exponent unspecified for an infinity or a NaN and
+		**	the scaled value stays non-finite, so the conversion below would be out
+		**	of range. Write the IEEE encoding for the value instead.
+		*/
+		out [0] |= 0x7F ;
+		out [1] |= isnan (in) ? 0xF8 : 0xF0 ;
+		return ;
 		} ;
 
 	in = frexp (in, &exponent) ;
@@ -395,9 +418,20 @@ double64_le_write (double in, unsigned char *out)
 	if (fabs (in) < 1e-30)
 		return ;
 
-	if (in < 0.0)
+	if (signbit (in))
 	{	in *= -1.0 ;
 		out [7] |= 0x80 ;
+		} ;
+
+	if (! isfinite (in))
+	{	/*
+		**	frexp () leaves the exponent unspecified for an infinity or a NaN and
+		**	the scaled value stays non-finite, so the conversion below would be out
+		**	of range. Write the IEEE encoding for the value instead.
+		*/
+		out [7] |= 0x7F ;
+		out [6] |= isnan (in) ? 0xF8 : 0xF0 ;
+		return ;
 		} ;
 
 	in = frexp (in, &exponent) ;
