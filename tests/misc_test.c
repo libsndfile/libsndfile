@@ -51,6 +51,7 @@ static void	zero_data_test (const char *filename, int format) ;
 static void	filesystem_full_test (int format) ;
 static void	permission_test (const char *filename, int typemajor) ;
 static void	wavex_amb_test (const char *filename) ;
+static void	wav_odd_data_test (const char *filename, int format, int frames) ;
 static void rf64_downgrade_test (const char *filename) ;
 static void rf64_downgrade_seek_test (const char *filename) ;
 static void rf64_long_file_downgrade_test (const char *filename) ;
@@ -77,6 +78,9 @@ main (int argc, char *argv [])
 		filesystem_full_test (SF_FORMAT_WAV | SF_FORMAT_PCM_16) ;
 		permission_test ("readonly.wav", SF_FORMAT_WAV) ;
 		wavex_amb_test ("ambisonic.wav") ;
+		wav_odd_data_test ("odd_u8.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_U8, 101) ;
+		wav_odd_data_test ("odd_24.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_24, 101) ;
+		wav_odd_data_test ("odd_ulaw.wav", SF_FORMAT_WAV | SF_FORMAT_ULAW, 9) ;
 		test_count++ ;
 		} ;
 
@@ -428,6 +432,68 @@ wavex_amb_test (const char *filename)
 	unlink (filename) ;
 	puts ("ok") ;
 } /* wavex_amb_test */
+
+static void
+wav_odd_data_test (const char *filename, int format, int frames)
+{	static short	output	[1000] ;
+	static short	input	[ARRAY_LEN (output)] ;
+	const char	*comment = "After the pad byte" ;
+	const char	*string ;
+
+	SNDFILE		*file ;
+	SF_INFO		sfinfo ;
+	sf_count_t	count ;
+	int			k, with_comment ;
+
+	print_test_name (__func__, filename) ;
+
+	for (k = 0 ; k < frames ; k++)
+		output [k] = (k % 100) * 256 ;
+
+	/*
+	**	A data chunk with an odd length is valid. It is followed by a pad byte,
+	**	which must not be counted as audio and must not hide the next chunk.
+	*/
+	for (with_comment = 0 ; with_comment <= 1 ; with_comment ++)
+	{	sf_info_clear (&sfinfo) ;
+
+		sfinfo.samplerate	= 8000 ;
+		sfinfo.channels		= 1 ;
+		sfinfo.format		= format ;
+
+		file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_TRUE, __LINE__) ;
+		test_write_short_or_die (file, 0, output, frames, __LINE__) ;
+		if (with_comment)
+			sf_set_string (file, SF_STR_COMMENT, comment) ;
+		sf_close (file) ;
+
+		exit_if_true (file_length (filename) & 1, "\n\nLine %d: File should have been padded to an even length.\n", __LINE__) ;
+
+		sf_info_clear (&sfinfo) ;
+
+		file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_TRUE, __LINE__) ;
+
+		check_log_buffer_or_die (file, __LINE__) ;
+
+		exit_if_true (sfinfo.frames != frames, "\n\nLine %d: Incorrect number of frames in file (%d should be %d).\n", __LINE__, (int) sfinfo.frames, frames) ;
+
+		count = sf_read_short (file, input, ARRAY_LEN (input)) ;
+		exit_if_true (count != frames, "\n\nLine %d: Incorrect read count (%d should be %d).\n", __LINE__, (int) count, frames) ;
+
+		string = sf_get_string (file, SF_STR_COMMENT) ;
+		if (with_comment)
+			exit_if_true (string == NULL || strcmp (string, comment) != 0, "\n\nLine %d: Bad comment string.\n", __LINE__) ;
+		else
+			exit_if_true (string != NULL, "\n\nLine %d: Unexpected comment string.\n", __LINE__) ;
+
+		sf_close (file) ;
+		} ;
+
+	puts ("ok") ;
+	unlink (filename) ;
+
+	return ;
+} /* wav_odd_data_test */
 
 static void
 rf64_downgrade_test (const char *filename)

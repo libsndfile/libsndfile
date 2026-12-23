@@ -409,9 +409,6 @@ wav_read_header	(SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 					parsestage |= HAVE_data ;
 
 					psf->datalength = chunk_size ;
-					if (psf->datalength & 1)
-						psf_log_printf (psf, "*** 'data' chunk should be an even number of bytes in length.\n") ;
-
 					psf->dataoffset = psf_ftell (psf) ;
 
 					if (psf->dataoffset > 0)
