@@ -66,6 +66,8 @@ main (void)
 
 	test_nms_adpcm () ;
 
+	test_id3_genre () ;
+
 	return 0 ;
 } /* main */
 

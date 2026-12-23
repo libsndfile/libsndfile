@@ -966,6 +966,7 @@ if (BUILD_TESTING)
 		src/test_cart_var.c
 		src/test_binheader_writef.c
 		src/test_nms_adpcm.c
+		src/test_id3.c
 		)
 	target_include_directories (test_main
 		PUBLIC

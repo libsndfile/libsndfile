@@ -122,7 +122,14 @@ id3_process_v2_genre (const char *genre)
 	if (ptr [0] == '(' && (c = *++ ptr) && isdigit ((unsigned char) c))
 	{	num = c - '0' ;
 		while ((c = *++ ptr) && isdigit ((unsigned char) c))
-			num = num * 10 + (c - '0') ;
+		{	/* Only values below 256 are valid genre numbers, so stop
+			** accumulating once the value is out of range. This avoids
+			** signed integer overflow on long digit strings such as
+			** "(99999999999999999999)" from a crafted ID3v2 genre tag.
+			*/
+			if (num < 256)
+				num = num * 10 + (c - '0') ;
+			} ;
 		if (c == ')' && (c = *++ ptr) == '\0' && num < 256)
 			if ((ptr = id3_lookup_v1_genre (num)))
 				return ptr ;

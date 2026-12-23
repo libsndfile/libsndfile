@@ -43,3 +43,5 @@ void test_broadcast_var (void) ;
 void test_cart_var (void) ;
 
 void test_nms_adpcm (void) ;
+
+void test_id3_genre (void) ;
