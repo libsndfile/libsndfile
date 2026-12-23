@@ -135,13 +135,12 @@ Need separate gsm_data structs for encode and decode.
 	if (psf->file.mode == SFM_READ)
 	{	if (psf->datalength % pgsm610->blocksize == 0)
 			pgsm610->blocks = psf->datalength / pgsm610->blocksize ;
-		else if (psf->datalength % pgsm610->blocksize == 1 && pgsm610->blocksize == GSM610_BLOCKSIZE)
+		else if (psf->datalength % pgsm610->blocksize == 1)
 		{	/*
-			**	Weird AIFF specific case.
-			**	AIFF chunks must be at an even offset from the start of file and
-			**	GSM610_BLOCKSIZE is odd which can result in an odd length SSND
-			**	chunk. The SSND chunk then gets padded on write which means that
-			**	when it is read the datalength is too big by 1.
+			**	AIFF and WAV chunks must be at an even offset from the start of
+			**	file and both GSM610 block sizes are odd, which can result in an
+			**	odd length data chunk. The chunk then gets padded on write which
+			**	means that when it is read the datalength is too big by 1.
 			*/
 			pgsm610->blocks = psf->datalength / pgsm610->blocksize ;
 			}

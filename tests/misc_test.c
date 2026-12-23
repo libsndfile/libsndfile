@@ -81,6 +81,8 @@ main (int argc, char *argv [])
 		wav_odd_data_test ("odd_u8.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_U8, 101) ;
 		wav_odd_data_test ("odd_24.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_24, 101) ;
 		wav_odd_data_test ("odd_ulaw.wav", SF_FORMAT_WAV | SF_FORMAT_ULAW, 9) ;
+		wav_odd_data_test ("odd_gsm610.wav", SF_FORMAT_WAV | SF_FORMAT_GSM610, 320) ;
+		wav_odd_data_test ("odd_gsm610.wav", SF_FORMAT_WAV | SF_FORMAT_GSM610, 960) ;
 		test_count++ ;
 		} ;
 
