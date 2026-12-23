@@ -932,6 +932,44 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+sds_low_samplerate_write_test (void)
+{	/* Writing an SDS header with a very low sample rate produces a sample
+	** period > 0x1FFFFFFF nanoseconds, which caused signed left-shift overflow
+	** in SDS_INT_TO_3BYTE_ENCODE ().
+	*/
+	const char	*filename = "low_sr.sds" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+	short		buf [16] ;
+
+	print_test_name (__func__, "") ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_SDS | SF_FORMAT_PCM_16 ;
+	sfinfo.samplerate = 1 ;
+	sfinfo.channels = 1 ;
+
+	sndfile = sf_open (filename, SFM_WRITE, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_WRITE) failed : %s\n",
+		__LINE__, filename, sf_strerror (NULL)
+		) ;
+
+	memset (buf, 0, sizeof (buf)) ;
+	exit_if_true (sf_write_short (sndfile, buf, ARRAY_LEN (buf)) != ARRAY_LEN (buf),
+		"\n\nLine %d : sf_write_short () failed : %s\n",
+		__LINE__, sf_strerror (sndfile)
+		) ;
+	exit_if_true (sf_close (sndfile) != 0,
+		"\n\nLine %d : sf_close () failed.\n", __LINE__
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* sds_low_samplerate_write_test */
+
 int
 main (void)
 {
@@ -954,6 +992,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	sds_low_samplerate_write_test () ;
 
 	return 0 ;
 } /* main */
