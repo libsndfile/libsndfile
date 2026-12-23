@@ -56,6 +56,8 @@ static void rf64_downgrade_seek_test (const char *filename) ;
 static void rf64_long_file_downgrade_test (const char *filename) ;
 static void sds_partial_block_test (const char *filename, int format) ;
 
+static void	ircam_header_validation_test (void) ;
+
 int
 main (int argc, char *argv [])
 {	int		do_all = 0 ;
@@ -126,6 +128,7 @@ main (int argc, char *argv [])
 	{	zero_data_test ("zerolen.ircam", SF_FORMAT_IRCAM | SF_FORMAT_PCM_16) ;
 		filesystem_full_test (SF_FORMAT_IRCAM | SF_FORMAT_PCM_16) ;
 		permission_test ("readonly.ircam", SF_FORMAT_IRCAM) ;
+		ircam_header_validation_test () ;
 		test_count++ ;
 		} ;
 
@@ -651,3 +654,75 @@ sds_partial_block_test (const char *filename, int format)
 
 	return ;
 } /* sds_partial_block_test */
+
+static void
+ircam_header_validation_test (void)
+{	unsigned char buf [1024 + 512] ;
+	const char *filename = "ircam_hdr_val.sf" ;
+	SNDFILE *file ;
+	SF_INFO sfinfo ;
+
+	print_test_name (__func__, filename) ;
+
+	/* 1. Valid big-endian IRCAM with 128 channels (0x00000080 BE -> INT_MIN as LE). */
+	memset (buf, 0, sizeof (buf)) ;
+	buf [0] = 0x00 ; buf [1] = 0x02 ; buf [2] = 0xA3 ; buf [3] = 0x64 ;
+	buf [4] = 0x47 ; buf [5] = 0x2C ; buf [6] = 0x44 ; buf [7] = 0x00 ; /* 44100.0f BE */
+	buf [8] = 0x00 ; buf [9] = 0x00 ; buf [10] = 0x00 ; buf [11] = 0x80 ; /* 128 channels BE */
+	buf [12] = 0x00 ; buf [13] = 0x00 ; buf [14] = 0x00 ; buf [15] = 0x02 ; /* IRCAM_PCM_16 BE */
+	dump_data_to_file (filename, buf, sizeof (buf)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (file == NULL, "\n\nLine %d : valid 128-channel BE IRCAM failed to open: %s\n", __LINE__, sf_strerror (NULL)) ;
+	exit_if_true (sfinfo.channels != 128 || sfinfo.samplerate != 44100,
+		"\n\nLine %d : unexpected channels=%d samplerate=%d\n", __LINE__, sfinfo.channels, sfinfo.samplerate) ;
+	sf_close (file) ;
+
+	/* 2. Corrupt LE IRCAM with samplerate = 4295011328.0f (2^32 + 44032), which truncates to 44032 on 64-bit. */
+	memset (buf, 0, sizeof (buf)) ;
+	buf [0] = 0x64 ; buf [1] = 0xA3 ; buf [2] = 0x03 ; buf [3] = 0x00 ;
+	buf [4] = 0x56 ; buf [5] = 0x00 ; buf [6] = 0x80 ; buf [7] = 0x4F ; /* 4295011328.0f LE */
+	buf [8] = 0x01 ; buf [12] = 0x02 ;
+	dump_data_to_file (filename, buf, sizeof (buf)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (file != NULL, "\n\nLine %d : overflowing float samplerate should have been rejected.\n", __LINE__) ;
+	exit_if_true (sf_error (NULL) != SF_ERR_MALFORMED_FILE,
+		"\n\nLine %d : expected SF_ERR_MALFORMED_FILE, got %d (%s).\n", __LINE__, sf_error (NULL), sf_strerror (NULL)) ;
+
+	/* 3. Non-finite (NaN) float samplerate. */
+	buf [4] = 0x00 ; buf [5] = 0x00 ; buf [6] = 0xC0 ; buf [7] = 0x7F ; /* quiet NaN LE */
+	dump_data_to_file (filename, buf, sizeof (buf)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (file != NULL, "\n\nLine %d : NaN float samplerate should have been rejected.\n", __LINE__) ;
+	exit_if_true (sf_error (NULL) != SF_ERR_MALFORMED_FILE,
+		"\n\nLine %d : expected SF_ERR_MALFORMED_FILE, got %d (%s).\n", __LINE__, sf_error (NULL), sf_strerror (NULL)) ;
+
+	/* 3b. Negative float samplerate (-44100.0f). */
+	buf [4] = 0x00 ; buf [5] = 0x44 ; buf [6] = 0x2C ; buf [7] = 0xC7 ; /* -44100.0f LE */
+	dump_data_to_file (filename, buf, sizeof (buf)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (file != NULL, "\n\nLine %d : negative float samplerate should have been rejected.\n", __LINE__) ;
+	exit_if_true (sf_error (NULL) != SF_ERR_MALFORMED_FILE,
+		"\n\nLine %d : expected SF_ERR_MALFORMED_FILE, got %d (%s).\n", __LINE__, sf_error (NULL), sf_strerror (NULL)) ;
+
+	/* 4. Zero channels in SFM_RDWR must be rejected cleanly by ircam_read_header, not SFE_INTERNAL. */
+	buf [4] = 0x00 ; buf [5] = 0x44 ; buf [6] = 0x2C ; buf [7] = 0x47 ; /* 44100.0f LE */
+	buf [8] = 0x00 ;
+	dump_data_to_file (filename, buf, sizeof (buf)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = sf_open (filename, SFM_RDWR, &sfinfo) ;
+	exit_if_true (file != NULL, "\n\nLine %d : zero-channel IRCAM should have failed.\n", __LINE__) ;
+	exit_if_true (strstr (sf_strerror (NULL), "Channel count is zero") == NULL,
+		"\n\nLine %d : expected zero-channel error, got %d (%s).\n", __LINE__, sf_error (NULL), sf_strerror (NULL)) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* ircam_header_validation_test */
