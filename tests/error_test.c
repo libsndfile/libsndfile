@@ -932,6 +932,163 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+write_mat5_le (const char *filename, uint32_t sr_type, uint64_t sr_val, int32_t rows, int32_t cols, int fill_banner)
+{	unsigned char	buf [512] ;
+	size_t			o = 128 ;
+
+	memset (buf, 0, sizeof (buf)) ;
+	if (fill_banner)
+		memset (buf, 'M', 124) ;
+	else
+		memcpy (buf, "MATLAB 5.0 MAT-file, test", 25) ;
+
+	buf [124] = 0x00 ; buf [125] = 0x01 ;
+	buf [126] = 'I' ; buf [127] = 'M' ;
+
+	/* First array: 1x1 samplerate */
+	buf [o] = 0x0E ; buf [o + 4] = 48 ; o += 8 ;
+	buf [o] = 0x06 ; buf [o + 4] = 8 ; o += 8 ;
+	buf [o] = 0x06 ; o += 8 ;
+	buf [o] = 0x05 ; buf [o + 4] = 8 ; o += 8 ;
+	buf [o] = 1 ; buf [o + 4] = 1 ; o += 8 ;
+	buf [o] = 0x01 ; buf [o + 2] = 0x02 ; buf [o + 4] = 's' ; buf [o + 5] = 'r' ; o += 8 ;
+
+	buf [o] = (unsigned char) (sr_type & 0xFF) ;
+	buf [o + 1] = (unsigned char) ((sr_type >> 8) & 0xFF) ;
+	buf [o + 2] = (unsigned char) ((sr_type >> 16) & 0xFF) ;
+	buf [o + 3] = (unsigned char) ((sr_type >> 24) & 0xFF) ;
+	if (sr_type == 0x09) /* MAT5_TYPE_DOUBLE */
+	{	buf [o + 4] = 8 ;
+		o += 8 ;
+		for (unsigned i = 0 ; i < 8 ; i++)
+			buf [o + i] = (unsigned char) ((sr_val >> (8 * i)) & 0xFF) ;
+		o += 8 ;
+		}
+	else /* MAT5_TYPE_COMP_USHORT or MAT5_TYPE_COMP_UINT */
+	{	for (unsigned i = 0 ; i < 4 ; i++)
+			buf [o + 4 + i] = (unsigned char) ((sr_val >> (8 * i)) & 0xFF) ;
+		o += 8 ;
+		} ;
+
+	/* Second array: rows x cols INT16 wavedata */
+	buf [o] = 0x0E ; buf [o + 4] = 64 ; o += 8 ;
+	buf [o] = 0x06 ; buf [o + 4] = 8 ; o += 8 ;
+	buf [o] = 0x06 ; o += 8 ;
+	buf [o] = 0x05 ; buf [o + 4] = 8 ; o += 8 ;
+	for (unsigned i = 0 ; i < 4 ; i++)
+	{	buf [o + i] = (unsigned char) ((((uint32_t) rows) >> (8 * i)) & 0xFF) ;
+		buf [o + 4 + i] = (unsigned char) ((((uint32_t) cols) >> (8 * i)) & 0xFF) ;
+		} ;
+	o += 8 ;
+	buf [o] = 0x01 ; buf [o + 2] = 0x02 ; buf [o + 4] = 'w' ; buf [o + 5] = 'd' ; o += 8 ;
+	buf [o] = 0x03 ; buf [o + 4] = 8 ; o += 8 ;
+	o += 8 ;
+
+	dump_data_to_file (filename, buf, (int) o) ;
+} /* write_mat5_le */
+
+static void
+mat5_header_validation_test (void)
+{	const char	*filename = "bad_header.mat5" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+	static const uint64_t bad_doubles [] =
+	{	0x7FF8000000000000ULL, /* NaN */
+		0x7FF0000000000000ULL, /* +Inf */
+		0xFFF0000000000000ULL, /* -Inf */
+		0x46293E5939A08CEAULL, /* 1e30 */
+		0x41E0000000000000ULL, /* 2147483648.0 (INT_MAX + 1) */
+		0x0000000000000000ULL, /* 0.0 */
+		0xC0E5888000000000ULL, /* -44100.0 */
+		} ;
+
+	print_test_name (__func__, filename) ;
+
+	/* Positive control: valid 44100 Hz 1x4 MAT5 file opens */
+	write_mat5_le (filename, 0x09, 0x40E5888000000000ULL, 1, 4, 0) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open with valid MAT5 file failed : %s\n", __LINE__, sf_strerror (NULL)) ;
+	exit_if_true (sfinfo.samplerate != 44100 || sfinfo.channels != 1,
+		"\n\nLine %d : unexpected MAT5 info (sr=%d ch=%d).\n", __LINE__, sfinfo.samplerate, sfinfo.channels) ;
+	sf_close (sndfile) ;
+
+	/* Positive boundary: INT_MAX sample rate via double and compact uint */
+	write_mat5_le (filename, 0x09, 0x41DFFFFFFFC00000ULL, 1, 4, 0) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL || sfinfo.samplerate != INT_MAX,
+		"\n\nLine %d : sf_open with INT_MAX MAT5 double samplerate failed : %s\n", __LINE__, sf_strerror (NULL)) ;
+	sf_close (sndfile) ;
+
+	write_mat5_le (filename, 0x00040006U, (uint64_t) INT_MAX, 1, 4, 0) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL || sfinfo.samplerate != INT_MAX,
+		"\n\nLine %d : sf_open with INT_MAX MAT5 compact uint samplerate failed : %s\n", __LINE__, sf_strerror (NULL)) ;
+	sf_close (sndfile) ;
+
+	/* Non-finite / out-of-range MAT5_TYPE_DOUBLE sample rates */
+	for (unsigned i = 0 ; i < ARRAY_LEN (bad_doubles) ; i++)
+	{	write_mat5_le (filename, 0x09, bad_doubles [i], 1, 4, 0) ;
+		memset (&sfinfo, 0, sizeof (sfinfo)) ;
+		sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+		exit_if_true (sndfile != NULL,
+			"\n\nLine %d : sf_open with bad MAT5 double samplerate [%u] should have failed.\n", __LINE__, i) ;
+		exit_if_true (strstr (sf_strerror (NULL), "sample rate") == NULL,
+			"\n\nLine %d : unexpected error for bad MAT5 double samplerate [%u] : %s\n", __LINE__, i, sf_strerror (NULL)) ;
+		} ;
+
+	/* Zero MAT5_TYPE_COMP_USHORT sample rate */
+	write_mat5_le (filename, 0x00020004U, 0, 1, 4, 0) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open with zero MAT5 compact ushort samplerate should have failed.\n", __LINE__) ;
+	exit_if_true (strstr (sf_strerror (NULL), "sample rate") == NULL,
+		"\n\nLine %d : unexpected error for zero MAT5 compact ushort samplerate : %s\n", __LINE__, sf_strerror (NULL)) ;
+
+	/* Zero and > INT_MAX MAT5_TYPE_COMP_UINT sample rates */
+	write_mat5_le (filename, 0x00040006U, 0, 1, 4, 0) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open with zero MAT5 compact uint samplerate should have failed.\n", __LINE__) ;
+	exit_if_true (strstr (sf_strerror (NULL), "sample rate") == NULL,
+		"\n\nLine %d : unexpected error for zero MAT5 compact uint samplerate : %s\n", __LINE__, sf_strerror (NULL)) ;
+
+	write_mat5_le (filename, 0x00040006U, 0x80000000ULL, 1, 4, 0) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open with overflowing MAT5 compact uint samplerate should have failed.\n", __LINE__) ;
+	exit_if_true (strstr (sf_strerror (NULL), "sample rate") == NULL,
+		"\n\nLine %d : unexpected error for overflowing MAT5 compact uint samplerate : %s\n", __LINE__, sf_strerror (NULL)) ;
+
+	/* Negative frame count (cols < 0) */
+	write_mat5_le (filename, 0x09, 0x40E5888000000000ULL, 1, -10, 0) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open with negative MAT5 cols should have failed.\n", __LINE__) ;
+	exit_if_true (sf_error (NULL) != SF_ERR_MALFORMED_FILE,
+		"\n\nLine %d : expected SF_ERR_MALFORMED_FILE for negative MAT5 cols, got : %s\n", __LINE__, sf_strerror (NULL)) ;
+
+	/* Non-NUL-terminated 124-byte header banner */
+	write_mat5_le (filename, 0x09, 0x40E5888000000000ULL, 1, 4, 1) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open with non-NUL-terminated MAT5 banner should have failed.\n", __LINE__) ;
+	exit_if_true (sf_error (NULL) != SF_ERR_UNRECOGNISED_FORMAT && strstr (sf_strerror (NULL), "not implemented") == NULL,
+		"\n\nLine %d : unexpected error for non-NUL-terminated MAT5 banner : %s\n", __LINE__, sf_strerror (NULL)) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* mat5_header_validation_test */
+
 int
 main (void)
 {
@@ -954,6 +1111,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	mat5_header_validation_test () ;
 
 	return 0 ;
 } /* main */
