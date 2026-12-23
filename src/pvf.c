@@ -151,6 +151,24 @@ pvf_read_header (SF_PRIVATE *psf)
 	psf_log_printf (psf, " Channels    : %d\n Sample rate : %d\n Bit width   : %d\n",
 				channels, samplerate, bitwidth) ;
 
+	if (channels == 0)
+	{	psf_log_printf (psf, "*** Error : zero channel count.\n") ;
+		return SFE_CHANNEL_COUNT_ZERO ;
+		}
+	else if (channels < 0)
+	{	psf_log_printf (psf, "*** Error : negative channel count %d.\n", channels) ;
+		return SFE_CHANNEL_COUNT_BAD ;
+		}
+	else if (channels > SF_MAX_CHANNELS)
+	{	psf_log_printf (psf, "*** Error : channel count %d > SF_MAX_CHANNELS.\n", channels) ;
+		return SFE_CHANNEL_COUNT ;
+		} ;
+
+	if (samplerate < 1)
+	{	psf_log_printf (psf, "*** Error : invalid sample rate %d.\n", samplerate) ;
+		return SFE_PVF_BAD_HEADER ;
+		} ;
+
 	psf->sf.channels = channels ;
 	psf->sf.samplerate = samplerate ;
 

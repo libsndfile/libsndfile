@@ -56,6 +56,8 @@ static void rf64_downgrade_seek_test (const char *filename) ;
 static void rf64_long_file_downgrade_test (const char *filename) ;
 static void sds_partial_block_test (const char *filename, int format) ;
 
+static void	pvf_header_validation_test (void) ;
+
 int
 main (int argc, char *argv [])
 {	int		do_all = 0 ;
@@ -173,6 +175,7 @@ main (int argc, char *argv [])
 	{	zero_data_test ("zerolen.pvf", SF_FORMAT_PVF | SF_FORMAT_PCM_16) ;
 		filesystem_full_test (SF_FORMAT_PVF | SF_FORMAT_PCM_16) ;
 		permission_test ("readonly.pvf", SF_FORMAT_PVF) ;
+		pvf_header_validation_test () ;
 		test_count++ ;
 		} ;
 
@@ -651,3 +654,42 @@ sds_partial_block_test (const char *filename, int format)
 
 	return ;
 } /* sds_partial_block_test */
+
+static void
+pvf_header_validation_test (void)
+{	static const struct
+	{	const char *header ;
+		const char *expect ;
+	} bad_cases [] =
+	{	{ "PVF1\n0 44100 16\n12345678", "Channel count is zero" },
+		{ "PVF1\n-1 44100 16\n12345678", "Bad channel count" },
+		{ "PVF1\n2048 44100 16\n12345678", "Too many channels" },
+		{ "PVF1\n1 0 16\n12345678", "Error in PVF file. Bad header." },
+		{ "PVF1\n1 -44100 16\n12345678", "Error in PVF file. Bad header." },
+	} ;
+	const char *filename = "pvf_hdr_val.pvf" ;
+	SNDFILE *file ;
+	SF_INFO sfinfo ;
+	unsigned k ;
+
+	print_test_name (__func__, filename) ;
+
+	for (k = 0 ; k < ARRAY_LEN (bad_cases) ; k++)
+	{	dump_data_to_file (filename, bad_cases [k].header, strlen (bad_cases [k].header)) ;
+
+		memset (&sfinfo, 0, sizeof (sfinfo)) ;
+		file = sf_open (filename, SFM_READ, &sfinfo) ;
+		exit_if_true (file != NULL, "\n\nLine %d : case %u should have failed SFM_READ.\n", __LINE__, k) ;
+		exit_if_true (strstr (sf_strerror (NULL), bad_cases [k].expect) == NULL,
+			"\n\nLine %d : case %u SFM_READ unexpected error: %s\n", __LINE__, k, sf_strerror (NULL)) ;
+
+		memset (&sfinfo, 0, sizeof (sfinfo)) ;
+		file = sf_open (filename, SFM_RDWR, &sfinfo) ;
+		exit_if_true (file != NULL, "\n\nLine %d : case %u should have failed SFM_RDWR.\n", __LINE__, k) ;
+		exit_if_true (strstr (sf_strerror (NULL), bad_cases [k].expect) == NULL,
+			"\n\nLine %d : case %u SFM_RDWR unexpected error: %s\n", __LINE__, k, sf_strerror (NULL)) ;
+	} ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* pvf_header_validation_test */
