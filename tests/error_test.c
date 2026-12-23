@@ -932,6 +932,97 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+write_mat4_le_double (const char *filename, uint64_t sr_bits, int32_t cols, size_t extra_bytes)
+{	unsigned char buf [128] ;
+	size_t total = 56 + 4 * sizeof (double) + extra_bytes ;
+	uint32_t u ;
+
+	exit_if_true (total > sizeof (buf),
+		"\n\nLine %d : MAT4 test buffer too small (%zu > %zu).\n", __LINE__, total, sizeof (buf)) ;
+
+	memset (buf, 0, sizeof (buf)) ;
+
+	/* First matrix: 1x1 LE double sample rate named "sr" */
+	buf [4] = 1 ; buf [8] = 1 ; buf [16] = 4 ;
+	buf [20] = 's' ; buf [21] = 'r' ;
+	for (unsigned i = 0 ; i < 8 ; i++)
+		buf [24 + i] = (unsigned char) ((sr_bits >> (8 * i)) & 0xFF) ;
+
+	/* Second matrix: 1xcols LE double data named "da" */
+	buf [36] = 1 ;
+	u = (uint32_t) cols ;
+	buf [40] = (unsigned char) (u & 0xFF) ;
+	buf [41] = (unsigned char) ((u >> 8) & 0xFF) ;
+	buf [42] = (unsigned char) ((u >> 16) & 0xFF) ;
+	buf [43] = (unsigned char) ((u >> 24) & 0xFF) ;
+	buf [48] = 4 ;
+	buf [52] = 'd' ; buf [53] = 'a' ;
+
+	dump_data_to_file (filename, buf, total) ;
+} /* write_mat4_le_double */
+
+static void
+mat4_header_validation_test (void)
+{	static const char *filename = "mat4_header_validation.mat" ;
+	/* NaN, +Inf, -Inf, -44100.0, 0.5, 2147483648.0 (INT_MAX+1), 4295011396.0 (2^32 + 44100) */
+	static const uint64_t bad_sr [] =
+	{	0x7FF8000000000000ULL,
+		0x7FF0000000000000ULL,
+		0xFFF0000000000000ULL,
+		0xC0E5888000000000ULL,
+		0x3FE0000000000000ULL,
+		0x41E0000000000000ULL,
+		0x41F0000AC4400000ULL
+	} ;
+	const uint64_t sr_44100 = 0x40E5888000000000ULL ;
+	SNDFILE *sndfile ;
+	SF_INFO sfinfo ;
+	double data [4] ;
+
+	print_test_name (__func__, filename) ;
+
+	/* Non-finite, negative, sub-1, and > INT_MAX sample rates must fail with SFE_MAT4_NO_SAMPLERATE. */
+	for (size_t i = 0 ; i < ARRAY_LEN (bad_sr) ; i++)
+	{	write_mat4_le_double (filename, bad_sr [i], 4, 0) ;
+		memset (&sfinfo, 0, sizeof (sfinfo)) ;
+		sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+		exit_if_true (sndfile != NULL,
+			"\n\nLine %d : sf_open accepted invalid MAT4 sample rate (case %zu).\n", __LINE__, i) ;
+		exit_if_true (strstr (sf_strerror (NULL), "No sample rate") == NULL,
+			"\n\nLine %d : unexpected error for invalid MAT4 sample rate (case %zu): %s\n",
+			__LINE__, i, sf_strerror (NULL)) ;
+		} ;
+
+	/* Negative column (frame) count must be rejected as malformed. */
+	write_mat4_le_double (filename, sr_44100, -10, 0) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open accepted negative MAT4 frame count.\n", __LINE__) ;
+	exit_if_true (strstr (sf_strerror (NULL), "malformed") == NULL,
+		"\n\nLine %d : unexpected error for negative MAT4 frame count: %s\n",
+		__LINE__, sf_strerror (NULL)) ;
+
+	/* Valid MAT4 file with trailing bytes must open, read exactly 4 frames, and stop at dataend. */
+	write_mat4_le_double (filename, sr_44100, 4, 16) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open failed on valid MAT4 file with trailing bytes : %s\n",
+		__LINE__, sf_strerror (NULL)) ;
+	exit_if_true (sfinfo.frames != 4,
+		"\n\nLine %d : expected 4 frames, got %lld\n", __LINE__, (long long) sfinfo.frames) ;
+	exit_if_true (sf_read_double (sndfile, data, 4) != 4,
+		"\n\nLine %d : failed to read 4 samples from MAT4 file with trailing bytes.\n", __LINE__) ;
+	exit_if_true (sf_read_double (sndfile, data, 1) != 0,
+		"\n\nLine %d : read past dataend into trailing bytes of MAT4 file.\n", __LINE__) ;
+	sf_close (sndfile) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* mat4_header_validation_test */
+
 int
 main (void)
 {
@@ -954,6 +1045,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	mat4_header_validation_test () ;
 
 	return 0 ;
 } /* main */
