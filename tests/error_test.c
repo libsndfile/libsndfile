@@ -932,6 +932,38 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+wav_g721_byterate_overflow_test (void)
+{	/* RIFF/WAVE, fmt chunk: WAVE_FORMAT_G721_ADPCM, 256 channels, sample rate 1634074631. */
+	static const unsigned char g721_huge_rate [] =
+	{	0x52, 0x49, 0x46, 0x46, 0x72, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+		0x66, 0x6d, 0x74, 0x20, 0x12, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x01,
+		0x07, 0x00, 0x66, 0x61, 0x63, 0x74, 0x04, 0x00, 0x00, 0x00, 0x40, 0x00,
+		0x00, 0x00, 0x64, 0x61, 0x74, 0x61, 0x00, 0x00, 0x00, 0x00,
+		} ;
+	const char	*filename = "g721_huge_rate.wav" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+
+	print_test_name (__func__, filename) ;
+
+	/* g72x_init () rejects G721 files with more than one channel, so this
+	** SFM_RDWR open fails, but the error teardown still rewrites the header
+	** through wav_close (), which computes samplerate * channels / 2 for
+	** the fmt chunk bytes/sec field. The overflow is only reported by UBSan.
+	*/
+	dump_data_to_file (filename, g721_huge_rate, sizeof (g721_huge_rate)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_RDWR, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_RDWR) with 256 G721 channels should have failed.\n", __LINE__, filename
+		) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* wav_g721_byterate_overflow_test */
+
 int
 main (void)
 {
@@ -954,6 +986,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	wav_g721_byterate_overflow_test () ;
 
 	return 0 ;
 } /* main */
