@@ -932,6 +932,68 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+voc_zero_channels_test (void)
+{	static const unsigned char voc_data [48] =
+	{	'C', 'r', 'e', 'a', 't', 'i', 'v', 'e', ' ', 'V', 'o', 'i', 'c', 'e', ' ', 'F', 'i', 'l', 'e', 0x1A,
+		26, 0,			/* dataoffset = 26 */
+		0x14, 0x01,		/* version = 0x0114 */
+		0x1F, 0x11,		/* checksum */
+		9,				/* VOC_EXTENDED_II */
+		17, 0, 0,		/* size = 17 (size + 31 == filelength) */
+		0x40, 0x1F, 0x00, 0x00,	/* samplerate = 8000 */
+		8,				/* bitwidth = 8 */
+		0,				/* channels = 0 */
+		6, 0,			/* encoding = ALAW */
+		0, 0, 0, 0,		/* fourbytes */
+		0, 0, 0, 0, 0, 0,
+		} ;
+	unsigned char	good_voc [48] ;
+	const char		*filename = "zero_channels.voc" ;
+	SNDFILE			*sndfile ;
+	SF_INFO			sfinfo ;
+
+	print_test_name (__func__, filename) ;
+
+	/* Positive control: 1-channel VOC_EXTENDED_II opens cleanly */
+	memcpy (good_voc, voc_data, sizeof (good_voc)) ;
+	good_voc [35] = 1 ;
+	dump_data_to_file (filename, good_voc, sizeof (good_voc)) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_READ) with 1 channel failed : %s\n",
+		__LINE__, filename, sf_strerror (NULL)) ;
+	exit_if_true (sfinfo.channels != 1 || sfinfo.samplerate != 8000,
+		"\n\nLine %d : unexpected VOC info (ch=%d sr=%d).\n",
+		__LINE__, sfinfo.channels, sfinfo.samplerate) ;
+	sf_close (sndfile) ;
+
+	/* Negative: 0-channel VOC_EXTENDED_II rejected on SFM_READ and SFM_RDWR */
+	dump_data_to_file (filename, voc_data, sizeof (voc_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_READ) with zero channels should have failed.\n",
+		__LINE__, filename) ;
+	exit_if_true (strstr (sf_strerror (NULL), "Channel count is zero") == NULL,
+		"\n\nLine %d : unexpected error for zero-channel VOC : %s\n",
+		__LINE__, sf_strerror (NULL)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_RDWR, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_RDWR) with zero channels should have failed.\n",
+		__LINE__, filename) ;
+	exit_if_true (strstr (sf_strerror (NULL), "Channel count is zero") == NULL,
+		"\n\nLine %d : unexpected error for zero-channel VOC (SFM_RDWR) : %s\n",
+		__LINE__, sf_strerror (NULL)) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* voc_zero_channels_test */
+
 int
 main (void)
 {
@@ -954,6 +1016,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	voc_zero_channels_test () ;
 
 	return 0 ;
 } /* main */
