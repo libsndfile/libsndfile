@@ -932,6 +932,69 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+/*
+**	An AIFF file whose 'SSND' offset points beyond the end of the chunk's
+**	data. The offset used to be applied unchecked, leaving a negative
+**	data length and a data offset far beyond the end of the file.
+*/
+
+static void
+aiff_bad_ssnd_offset_test (void)
+{	static unsigned char aiff_data [] =
+	{	'F', 'O', 'R', 'M', 0x00, 0x00, 0x00, 0x36, 'A', 'I', 'F', 'F',
+		'C', 'O', 'M', 'M', 0x00, 0x00, 0x00, 0x12,
+		0x00, 0x01,						/* channels */
+		0x00, 0x00, 0x00, 0x04,			/* sample frames */
+		0x00, 0x10,						/* sample size */
+		0x40, 0x0E, 0xAC, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,	/* 44100 Hz */
+		'S', 'S', 'N', 'D', 0x00, 0x00, 0x00, 0x10,
+		0x00, 0x00, 0x00, 0x00,			/* offset */
+		0x00, 0x00, 0x00, 0x00,			/* block size */
+		0x00, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04,
+		} ;
+	/* The 'SSND' offset field : FORM (12) + COMM (26) + chunk header (8). */
+	const unsigned int	offset_pos = 46 ;
+	const char			*filename = "bad_ssnd_offset.aiff" ;
+	short				buffer [8] ;
+	SNDFILE				*sndfile ;
+	SF_INFO				sfinfo ;
+	sf_count_t			count ;
+
+	print_test_name (__func__, filename) ;
+
+	/* With a zero offset the file opens and its four frames read back. */
+	dump_data_to_file (filename, aiff_data, sizeof (aiff_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s') failed : %s\n", __LINE__, filename, sf_strerror (NULL)
+		) ;
+
+	count = sf_readf_short (sndfile, buffer, ARRAY_LEN (buffer)) ;
+	exit_if_true (count != 4,
+		"\n\nLine %d : sf_readf_short returned %d frames, expected 4.\n", __LINE__, (int) count
+		) ;
+	sf_close (sndfile) ;
+
+	/* An offset beyond the SSND data is refused when the file is opened. */
+	aiff_data [offset_pos + 0] = 0xFF ;
+	aiff_data [offset_pos + 1] = 0xFF ;
+	aiff_data [offset_pos + 2] = 0xFF ;
+	aiff_data [offset_pos + 3] = 0xF0 ;
+	dump_data_to_file (filename, aiff_data, sizeof (aiff_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with an out-of-range SSND offset should have failed.\n", __LINE__, filename
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* aiff_bad_ssnd_offset_test */
+
 int
 main (void)
 {
@@ -954,6 +1017,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	aiff_bad_ssnd_offset_test () ;
 
 	return 0 ;
 } /* main */
