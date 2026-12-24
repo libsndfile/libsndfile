@@ -34,6 +34,7 @@
 static void vio_test (const char *fname, int format) ;
 static void vio_empty_chunk_test (void) ;
 static void vio_short_read_test (const char *fname, int format) ;
+static void vio_htk_large_sample_count_test (void) ;
 
 int
 main (void)
@@ -47,6 +48,7 @@ main (void)
 	/* One of the two hits the byte swapping path on any host. */
 	vio_short_read_test ("pcm16.aiff", SF_FORMAT_AIFF | SF_FORMAT_PCM_16) ;
 	vio_short_read_test ("pcm16.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_16) ;
+	vio_htk_large_sample_count_test () ;
 
 	return 0 ;
 } /* main */
@@ -372,3 +374,111 @@ vio_short_read_test (const char *fname, int format)
 
 	puts ("ok") ;
 } /* vio_short_read_test */
+
+typedef struct
+{	sf_count_t offset, length ;
+	unsigned char header [12] ;
+} HTK_VIO_DATA ;
+
+static sf_count_t
+htk_vfget_filelen (void *user_data)
+{	HTK_VIO_DATA *vf = (HTK_VIO_DATA *) user_data ;
+	return vf->length ;
+} /* htk_vfget_filelen */
+
+static sf_count_t
+htk_vfseek (sf_count_t offset, int whence, void *user_data)
+{	HTK_VIO_DATA *vf = (HTK_VIO_DATA *) user_data ;
+
+	switch (whence)
+	{	case SEEK_SET :
+			vf->offset = offset ;
+			break ;
+		case SEEK_CUR :
+			vf->offset += offset ;
+			break ;
+		case SEEK_END :
+			vf->offset = vf->length + offset ;
+			break ;
+		default :
+			break ;
+		} ;
+
+	return vf->offset ;
+} /* htk_vfseek */
+
+static sf_count_t
+htk_vfread (void *ptr, sf_count_t count, void *user_data)
+{	HTK_VIO_DATA *vf = (HTK_VIO_DATA *) user_data ;
+	sf_count_t avail ;
+
+	if (count <= 0 || vf->offset < 0 || vf->offset >= vf->length)
+		return 0 ;
+
+	avail = vf->length - vf->offset ;
+	if (count > avail)
+		count = avail ;
+
+	if (vf->offset < (sf_count_t) sizeof (vf->header))
+	{	sf_count_t hdr_avail = (sf_count_t) sizeof (vf->header) - vf->offset ;
+		sf_count_t hdr_copy = count < hdr_avail ? count : hdr_avail ;
+		memcpy (ptr, vf->header + vf->offset, (size_t) hdr_copy) ;
+		if (count > hdr_copy)
+			memset ((unsigned char *) ptr + hdr_copy, 0, (size_t) (count - hdr_copy)) ;
+		}
+	else
+		memset (ptr, 0, (size_t) count) ;
+
+	vf->offset += count ;
+	return count ;
+} /* htk_vfread */
+
+static sf_count_t
+htk_vftell (void *user_data)
+{	HTK_VIO_DATA *vf = (HTK_VIO_DATA *) user_data ;
+	return vf->offset ;
+} /* htk_vftell */
+
+static void
+vio_htk_large_sample_count_test (void)
+{	static const uint32_t counts [] = { 0x40000000U, 0x80000000U } ;
+	SF_VIRTUAL_IO vio ;
+	HTK_VIO_DATA vdata ;
+	SF_INFO sfinfo ;
+	SNDFILE *file ;
+
+	print_test_name ("vio_htk_large_sample_count_test", "htk") ;
+
+	memset (&vio, 0, sizeof (vio)) ;
+	vio.get_filelen = htk_vfget_filelen ;
+	vio.seek = htk_vfseek ;
+	vio.read = htk_vfread ;
+	vio.tell = htk_vftell ;
+
+	for (size_t i = 0 ; i < ARRAY_LEN (counts) ; i++)
+	{	uint32_t n = counts [i] ;
+		unsigned char htk_hdr [12] =
+		{	(unsigned char) ((n >> 24) & 0xFF),
+			(unsigned char) ((n >> 16) & 0xFF),
+			(unsigned char) ((n >> 8) & 0xFF),
+			(unsigned char) (n & 0xFF),
+			0x00, 0x00, 0x02, 0x71, /* sample_period = 625 (16 kHz) */
+			0x00, 0x02, 0x00, 0x00  /* sampSize = 2, parmKind = WAVEFORM */
+		} ;
+
+		memset (&vdata, 0, sizeof (vdata)) ;
+		memcpy (vdata.header, htk_hdr, sizeof (htk_hdr)) ;
+		vdata.length = (sf_count_t) 2 * n + 12 ;
+
+		memset (&sfinfo, 0, sizeof (sfinfo)) ;
+		file = sf_open_virtual (&vio, SFM_READ, &sfinfo, &vdata) ;
+		exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual failed (case %zu) : %s\n", __LINE__, i, sf_strerror (NULL)) ;
+		exit_if_true (sfinfo.frames != (sf_count_t) n, "\n\nLine %d : unexpected frames %lld (case %zu)\n", __LINE__, (long long) sfinfo.frames, i) ;
+		exit_if_true (sfinfo.samplerate != 16000, "\n\nLine %d : unexpected samplerate %d\n", __LINE__, sfinfo.samplerate) ;
+		exit_if_true (sfinfo.channels != 1, "\n\nLine %d : unexpected channels %d\n", __LINE__, sfinfo.channels) ;
+
+		sf_close (file) ;
+		} ;
+
+	puts ("ok") ;
+} /* vio_htk_large_sample_count_test */

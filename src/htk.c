@@ -184,11 +184,12 @@ htk_write_header (SF_PRIVATE *psf, int calc_length)
 
 static int
 htk_read_header (SF_PRIVATE *psf)
-{	int		sample_count, sample_period, marker ;
+{	uint32_t	sample_count ;
+	int		sample_period, marker ;
 
 	psf_binheader_readf (psf, "pE444", 0, &sample_count, &sample_period, &marker) ;
 
-	if (2 * sample_count + 12 != psf->filelength)
+	if ((sf_count_t) 2 * sample_count + 12 != psf->filelength)
 		return SFE_HTK_BAD_FILE_LEN ;
 
 	if (marker != 0x20000)
@@ -202,12 +203,12 @@ htk_read_header (SF_PRIVATE *psf)
 	*/
 	if (sample_period > 0 && sample_period <= 10000000)
 	{	psf->sf.samplerate = 10000000 / sample_period ;
-		psf_log_printf (psf, "HTK Waveform file\n  Sample Count  : %d\n  Sample Period : %d => %d Hz\n",
+		psf_log_printf (psf, "HTK Waveform file\n  Sample Count  : %u\n  Sample Period : %d => %d Hz\n",
 					sample_count, sample_period, psf->sf.samplerate) ;
 		}
 	else
 	{	psf->sf.samplerate = 16000 ;
-		psf_log_printf (psf, "HTK Waveform file\n  Sample Count  : %d\n  Sample Period : %d (should be 1 to 10000000) => Guessed sample rate %d Hz\n",
+		psf_log_printf (psf, "HTK Waveform file\n  Sample Count  : %u\n  Sample Period : %d (should be 1 to 10000000) => Guessed sample rate %d Hz\n",
 					sample_count, sample_period, psf->sf.samplerate) ;
 		} ;
 
