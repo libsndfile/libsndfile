@@ -932,6 +932,116 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+nist_bad_channels_test (void)
+{	/* A NIST header with channel_count 0 (or missing) passed nist_read_header (),
+	** so opening in SFM_RDWR installed nist_close () before pcm_init () failed.
+	** That close callback then called nist_write_header () and divided by
+	** bytewidth * channels.
+	*/
+	char		nist_data [1024 + 16] ;
+	const char	*filename = "bad_channels.nist" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+	int			len ;
+
+	print_test_name (__func__, "") ;
+
+	memset (nist_data, 0, sizeof (nist_data)) ;
+	len = snprintf (nist_data, 1024,
+		"NIST_1A\n   1024\n"
+		"channel_count -i 0\n"
+		"sample_rate -i 8000\n"
+		"sample_n_bytes -i 2\n"
+		"sample_byte_format -s2 01\n"
+		"sample_coding -s3 pcm\n"
+		"end_head\n") ;
+	exit_if_true (len <= 0 || len >= 1024, "\n\nLine %d : snprintf failed.\n", __LINE__) ;
+
+	dump_data_to_file (filename, nist_data, sizeof (nist_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_RDWR, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_RDWR) with zero channels should have failed.\n",
+		__LINE__, filename
+		) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_READ) with zero channels should have failed.\n",
+		__LINE__, filename
+		) ;
+
+	/* Also reject channel counts above SF_MAX_CHANNELS. */
+	memset (nist_data, 0, sizeof (nist_data)) ;
+	len = snprintf (nist_data, 1024,
+		"NIST_1A\n   1024\n"
+		"channel_count -i %d\n"
+		"sample_rate -i 8000\n"
+		"sample_n_bytes -i 2\n"
+		"sample_byte_format -s2 01\n"
+		"sample_coding -s3 pcm\n"
+		"end_head\n", 1025) ;
+	exit_if_true (len <= 0 || len >= 1024, "\n\nLine %d : snprintf failed.\n", __LINE__) ;
+
+	dump_data_to_file (filename, nist_data, sizeof (nist_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_READ) with > SF_MAX_CHANNELS should have failed.\n",
+		__LINE__, filename
+		) ;
+
+	/* Negative channel count. */
+	memset (nist_data, 0, sizeof (nist_data)) ;
+	len = snprintf (nist_data, 1024,
+		"NIST_1A\n   1024\n"
+		"channel_count -i -1\n"
+		"sample_rate -i 8000\n"
+		"sample_n_bytes -i 2\n"
+		"sample_byte_format -s2 01\n"
+		"sample_coding -s3 pcm\n"
+		"end_head\n") ;
+	exit_if_true (len <= 0 || len >= 1024, "\n\nLine %d : snprintf failed.\n", __LINE__) ;
+
+	dump_data_to_file (filename, nist_data, sizeof (nist_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_READ) with negative channels should have failed.\n",
+		__LINE__, filename
+		) ;
+
+	/* Missing channel_count in SFM_RDWR must not inherit caller sfinfo.channels. */
+	memset (nist_data, 0, sizeof (nist_data)) ;
+	len = snprintf (nist_data, 1024,
+		"NIST_1A\n   1024\n"
+		"sample_rate -i 8000\n"
+		"sample_n_bytes -i 2\n"
+		"sample_byte_format -s2 01\n"
+		"sample_coding -s3 pcm\n"
+		"end_head\n") ;
+	exit_if_true (len <= 0 || len >= 1024, "\n\nLine %d : snprintf failed.\n", __LINE__) ;
+
+	dump_data_to_file (filename, nist_data, sizeof (nist_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.channels = 2 ;
+	sndfile = sf_open (filename, SFM_RDWR, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_RDWR) with missing channel_count should have failed.\n",
+		__LINE__, filename
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* nist_bad_channels_test */
+
 int
 main (void)
 {
@@ -954,6 +1064,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	nist_bad_channels_test () ;
 
 	return 0 ;
 } /* main */
