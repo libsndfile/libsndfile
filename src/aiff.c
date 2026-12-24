@@ -1213,7 +1213,13 @@ aiff_rewrite_header (SF_PRIVATE *psf)
 
 	/* PEAK chunk. */
 	if ((k = psf_find_read_chunk_m32 (&psf->rchunks, PEAK_MARKER)) >= 0)
-	{	psf->header.indx = psf->rchunks.chunks [k].offset - 8 ;
+	{	/* A later COMM may have discarded peak_info, or the first PEAK chunk
+		** may be sized for a different channel count than the last COMM.
+		** Rewriting it would corrupt the file.
+		*/
+		if (psf->peak_info == NULL || psf->rchunks.chunks [k].len != AIFF_PEAK_CHUNK_SIZE (psf->sf.channels))
+			return SFE_AIFF_RW_PEAK_CHUNK ;
+		psf->header.indx = psf->rchunks.chunks [k].offset - 8 ;
 		psf_binheader_writef (psf, "Em4", BHWm (PEAK_MARKER), BHW4 (AIFF_PEAK_CHUNK_SIZE (psf->sf.channels))) ;
 		psf_binheader_writef (psf, "E44", BHW4 (1), BHW4 (time (NULL))) ;
 		for (ch = 0 ; ch < psf->sf.channels ; ch++)
