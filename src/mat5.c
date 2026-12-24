@@ -22,6 +22,7 @@
 #include	<fcntl.h>
 #include	<string.h>
 #include	<ctype.h>
+#include	<limits.h>
 #include	<math.h>
 
 #include	"sndfile.h"
@@ -266,7 +267,7 @@ mat5_read_header (SF_PRIVATE *psf)
 
 	psf_binheader_readf (psf, "pb", 0, buffer, 124) ;
 
-	buffer [125] = 0 ;
+	buffer [124] = 0 ;
 
 	if (strlen (buffer) >= 124)
 		return SFE_UNIMPLEMENTED ;
@@ -370,6 +371,9 @@ mat5_read_header (SF_PRIVATE *psf)
 					snprintf (name, sizeof (name), "%f\n", samplerate) ;
 					psf_log_printf (psf, "    Val  : %s\n", name) ;
 
+					if (! isfinite (samplerate) || samplerate < 1.0 || samplerate > INT_MAX)
+						return SFE_MAT5_SAMPLE_RATE ;
+
 					psf->sf.samplerate = psf_lrint (samplerate) ;
 					} ;
 				break ;
@@ -379,13 +383,17 @@ mat5_read_header (SF_PRIVATE *psf)
 
 					psf_binheader_readf (psf, "j2j", -4, &samplerate, 2) ;
 					psf_log_printf (psf, "    Val  : %u\n", samplerate) ;
+					if (samplerate < 1)
+						return SFE_MAT5_SAMPLE_RATE ;
 					psf->sf.samplerate = samplerate ;
 					}
 				break ;
 
 		case MAT5_TYPE_COMP_UINT :
 				psf_log_printf (psf, "    Val  : %u\n", size) ;
-				psf->sf.samplerate = size ;
+				if (size < 1 || size > (unsigned) INT_MAX)
+					return SFE_MAT5_SAMPLE_RATE ;
+				psf->sf.samplerate = (int) size ;
 				break ;
 
 		default :
@@ -499,6 +507,11 @@ skip_samplerate :
 		default :
 				psf_log_printf (psf, "*** Error : Bad marker %08X\n", type) ;
 				return SFE_UNIMPLEMENTED ;
+		} ;
+
+	if (cols < 0)
+	{	psf_log_printf (psf, "*** Error : negative frame count %d.\n", cols) ;
+		return SFE_MALFORMED_FILE ;
 		} ;
 
 	psf->dataoffset = psf_ftell (psf) ;
