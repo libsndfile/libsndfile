@@ -706,7 +706,7 @@ ima_read_d (SF_PRIVATE *psf, double *ptr, sf_count_t len)
 static sf_count_t
 aiff_ima_seek (SF_PRIVATE *psf, int mode, sf_count_t offset)
 {	IMA_ADPCM_PRIVATE *pima ;
-	int			newblock, newsample, newblockaiff ;
+	sf_count_t	newblock, newsample, newblockaiff ;
 
 	if (! psf->codec_data)
 		return 0 ;
@@ -730,7 +730,7 @@ aiff_ima_seek (SF_PRIVATE *psf, int mode, sf_count_t offset)
 		return 0 ;
 		} ;
 
-	if (offset < 0 || offset > pima->blocks * pima->samplesperblock)
+	if (offset < 0 || offset > (sf_count_t) pima->blocks * pima->samplesperblock)
 	{	psf->error = SFE_BAD_SEEK ;
 		return	PSF_SEEK_ERROR ;
 		} ;
@@ -757,7 +757,7 @@ aiff_ima_seek (SF_PRIVATE *psf, int mode, sf_count_t offset)
 static sf_count_t
 wavlike_ima_seek (SF_PRIVATE *psf, int mode, sf_count_t offset)
 {	IMA_ADPCM_PRIVATE *pima ;
-	int			newblock, newsample ;
+	sf_count_t	newblock, newsample ;
 
 	if (! psf->codec_data)
 		return 0 ;
@@ -781,7 +781,7 @@ wavlike_ima_seek (SF_PRIVATE *psf, int mode, sf_count_t offset)
 		return 0 ;
 		} ;
 
-	if (offset < 0 || offset > pima->blocks * pima->samplesperblock)
+	if (offset < 0 || offset > (sf_count_t) pima->blocks * pima->samplesperblock)
 	{	psf->error = SFE_BAD_SEEK ;
 		return	PSF_SEEK_ERROR ;
 		} ;

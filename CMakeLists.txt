@@ -1349,6 +1349,14 @@ if (BUILD_TESTING)
 			$<$<BOOL:${LIBM_REQUIRED}>:m>
 		)
 
+	add_executable (adpcm_seek_test tests/adpcm_seek_test.c)
+	target_link_libraries (adpcm_seek_test
+		PRIVATE
+			sndfile
+			test_utils
+			$<$<BOOL:${LIBM_REQUIRED}>:m>
+		)
+
 	### g72x_test
 
 	add_executable (g72x_test src/G72x/g72x_test.c)
@@ -1549,6 +1557,7 @@ if (BUILD_TESTING)
 	add_test (stdio_test stdio_test)
 	add_test (pipe_test pipe_test)
 	add_test (virtual_io_test virtual_io_test)
+	add_test (adpcm_seek_test adpcm_seek_test)
 
 	set (SNDFILE_TEST_TARGETS
 		test_utils
@@ -1588,6 +1597,7 @@ if (BUILD_TESTING)
 		stdio_test
 		pipe_test
 		virtual_io_test
+		adpcm_seek_test
 		g72x_test
 		)
 
