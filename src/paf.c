@@ -224,7 +224,7 @@ paf_read_header	(SF_PRIVATE *psf)
 					psf->sf.format |= SF_FORMAT_PCM_S8 ;
 
 					psf->blockwidth = (sf_count_t) psf->bytewidth * psf->sf.channels ;
-					psf->sf.frames = psf->datalength / psf->blockwidth ;
+					psf->sf.frames = psf_frames_from_length (psf, psf->datalength, psf->blockwidth) ;
 					break ;
 
 		case PAF_PCM_16 :
@@ -234,7 +234,7 @@ paf_read_header	(SF_PRIVATE *psf)
 					psf->sf.format |= SF_FORMAT_PCM_16 ;
 
 					psf->blockwidth = (sf_count_t) psf->bytewidth * psf->sf.channels ;
-					psf->sf.frames = psf->datalength / psf->blockwidth ;
+					psf->sf.frames = psf_frames_from_length (psf, psf->datalength, psf->blockwidth) ;
 					break ;
 
 		case PAF_PCM_24 :
@@ -244,8 +244,10 @@ paf_read_header	(SF_PRIVATE *psf)
 					psf->sf.format |= SF_FORMAT_PCM_24 ;
 
 					psf->blockwidth = 0 ;
-					psf->sf.frames = PAF24_SAMPLES_PER_BLOCK * psf->datalength /
-											(PAF24_BLOCK_SIZE * psf->sf.channels) ;
+					psf->sf.frames = psf_frames_from_blocks (
+							psf_frames_from_length (psf, psf->datalength,
+									(sf_count_t) PAF24_BLOCK_SIZE * psf->sf.channels),
+							PAF24_SAMPLES_PER_BLOCK) ;
 					break ;
 
 		default :	psf_log_printf (psf, "Unknown\n") ;

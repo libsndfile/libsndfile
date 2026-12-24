@@ -246,7 +246,7 @@ float32_init	(SF_PRIVATE *psf)
 	else
 		psf->datalength = 0 ;
 
-	psf->sf.frames = psf->blockwidth > 0 ? psf->datalength / psf->blockwidth : 0 ;
+	psf->sf.frames = psf_frames_from_length (psf, psf->datalength, psf->blockwidth) ;
 
 	return 0 ;
 } /* float32_init */

@@ -221,7 +221,7 @@ ircam_read_header	(SF_PRIVATE *psf)
 	psf->datalength = psf->filelength - psf->dataoffset ;
 
 	if (psf->sf.frames == 0 && psf->blockwidth)
-		psf->sf.frames = psf->datalength / psf->blockwidth ;
+		psf->sf.frames = psf_frames_from_length (psf, psf->datalength, psf->blockwidth) ;
 
 	psf_log_printf (psf, "  Samples     : %d\n", psf->sf.frames) ;
 
