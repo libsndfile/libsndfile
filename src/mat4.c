@@ -22,6 +22,7 @@
 #include	<fcntl.h>
 #include	<string.h>
 #include	<ctype.h>
+#include	<limits.h>
 #include	<math.h>
 
 #include	"sndfile.h"
@@ -249,6 +250,9 @@ mat4_read_header (SF_PRIVATE *psf)
 	if ((rows != 1) || (cols != 1))
 		return SFE_MAT4_NO_SAMPLERATE ;
 
+	if (! isfinite (value) || value < 1.0 || value > INT_MAX)
+		return SFE_MAT4_NO_SAMPLERATE ;
+
 	psf->sf.samplerate = psf_lrint (value) ;
 
 	/* Now write out the audio data. */
@@ -284,6 +288,11 @@ mat4_read_header (SF_PRIVATE *psf)
 	else if (rows > SF_MAX_CHANNELS)
 	{	psf_log_printf (psf, "*** Error : channel count %d > SF_MAX_CHANNELS.\n", rows) ;
 		return SFE_CHANNEL_COUNT ;
+		} ;
+
+	if (cols < 0)
+	{	psf_log_printf (psf, "*** Error : negative frame count %d.\n", cols) ;
+		return SFE_MALFORMED_FILE ;
 		} ;
 
 	psf->sf.channels	= rows ;
@@ -325,14 +334,19 @@ mat4_read_header (SF_PRIVATE *psf)
 	** overflow sf_count_t. */
 	datasize = (sf_count_t) rows * (sf_count_t) cols * psf->bytewidth ;
 
+	if (psf->filelength < psf->dataoffset)
+		return SFE_MALFORMED_FILE ;
+
 	if ((psf->filelength - psf->dataoffset) < datasize)
 	{	psf_log_printf (psf, "*** File seems to be truncated. %D <--> %D\n",
 				psf->filelength - psf->dataoffset, datasize) ;
+		psf->datalength = psf->filelength - psf->dataoffset ;
 		}
-	else if ((psf->filelength - psf->dataoffset) > datasize)
-		psf->dataend = psf->dataoffset + datasize ;
-
-	psf->datalength = psf->filelength - psf->dataoffset - psf->dataend ;
+	else
+	{	if ((psf->filelength - psf->dataoffset) > datasize)
+			psf->dataend = psf->dataoffset + datasize ;
+		psf->datalength = datasize ;
+		} ;
 
 	psf->sf.sections = 1 ;
 
