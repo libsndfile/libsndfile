@@ -900,7 +900,8 @@ wav_write_fmt_chunk (SF_PRIVATE *psf)
 
 					/* fmt : size, WAV format type, channels, samplerate, bytespersec */
 					psf_binheader_writef (psf, "42244", BHW4 (fmt_size), BHW2 (WAVE_FORMAT_G721_ADPCM),
-								BHW2 (psf->sf.channels), BHW4 (psf->sf.samplerate), BHW4 (psf->sf.samplerate * psf->sf.channels / 2)) ;
+								BHW2 (psf->sf.channels), BHW4 (psf->sf.samplerate),
+								BHW4 ((sf_count_t) psf->sf.samplerate * psf->sf.channels / 2)) ;
 
 					/* fmt : blockalign, bitwidth, extrabytes, auxblocksize. */
 					psf_binheader_writef (psf, "2222", BHW2 (64), BHW2 (4), BHW2 (2), BHW2 (0)) ;
