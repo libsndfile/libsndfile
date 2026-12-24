@@ -468,6 +468,114 @@ bad_header_samplerate_test (void)
 } /* bad_header_samplerate_test */
 
 static void
+au_bad_data_offset_test (void)
+{	/* The AU header is 24 bytes. A data offset inside the header, a data
+	** offset past the end of the file, or a data size below -1 (the
+	** "unknown size" value) is malformed; the first of these used to make
+	** the header itself be read as audio.
+	*/
+	static const struct
+	{	const char	*filename ;
+		unsigned char data [32] ;
+		int			should_open ;
+		sf_count_t	frames ;
+	} tests [] =
+	{	{	"au_offset_0.au",
+			{	'.', 's', 'n', 'd',
+				0x00, 0x00, 0x00, 0x00,	/* data offset : 0 */
+				0x00, 0x00, 0x00, 0x08,	/* data size : 8 */
+				0x00, 0x00, 0x00, 0x03,	/* encoding : PCM_16 */
+				0x00, 0x00, 0xAC, 0x44,	/* sample rate : 44100 */
+				0x00, 0x00, 0x00, 0x02,	/* channels : 2 */
+				0x00, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04,
+				}, 0, 0 },
+		{	"au_offset_23.au",
+			{	'.', 's', 'n', 'd',
+				0x00, 0x00, 0x00, 0x17,	/* data offset : 23 */
+				0x00, 0x00, 0x00, 0x08,
+				0x00, 0x00, 0x00, 0x03,
+				0x00, 0x00, 0xAC, 0x44,
+				0x00, 0x00, 0x00, 0x02,
+				0x00, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04,
+				}, 0, 0 },
+		{	"au_size_minus2.au",
+			{	'.', 's', 'n', 'd',
+				0x00, 0x00, 0x00, 0x18,	/* data offset : 24 */
+				0xFF, 0xFF, 0xFF, 0xFE,	/* data size : -2 */
+				0x00, 0x00, 0x00, 0x03,
+				0x00, 0x00, 0xAC, 0x44,
+				0x00, 0x00, 0x00, 0x02,
+				0x00, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04,
+				}, 0, 0 },
+		{	"au_offset_past_eof.au",
+			{	'.', 's', 'n', 'd',
+				0x00, 0x00, 0x10, 0x00,	/* data offset : 4096 */
+				0x00, 0x00, 0x00, 0x08,
+				0x00, 0x00, 0x00, 0x03,
+				0x00, 0x00, 0xAC, 0x44,
+				0x00, 0x00, 0x00, 0x02,
+				0x00, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04,
+				}, 0, 0 },
+		{	"au_offset_24.au",
+			{	'.', 's', 'n', 'd',
+				0x00, 0x00, 0x00, 0x18,	/* data offset : 24 */
+				0xFF, 0xFF, 0xFF, 0xFF,	/* data size : unknown */
+				0x00, 0x00, 0x00, 0x03,
+				0x00, 0x00, 0xAC, 0x44,
+				0x00, 0x00, 0x00, 0x02,
+				0x00, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04,
+				}, 1, 2 },
+		{	"au_offset_28.au",
+			{	'.', 's', 'n', 'd',
+				0x00, 0x00, 0x00, 0x1C,	/* data offset : 28, annotation follows */
+				0x00, 0x00, 0x00, 0x04,	/* data size : 4 */
+				0x00, 0x00, 0x00, 0x03,
+				0x00, 0x00, 0xAC, 0x44,
+				0x00, 0x00, 0x00, 0x02,
+				'a', 'n', 'n', 'o', 0x00, 0x01, 0x00, 0x02,
+				}, 1, 1 },
+		} ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+	unsigned	k ;
+
+	print_test_name (__func__, "") ;
+
+	for (k = 0 ; k < ARRAY_LEN (tests) ; k++)
+	{	dump_data_to_file (tests [k].filename, tests [k].data, sizeof (tests [k].data)) ;
+
+		memset (&sfinfo, 0, sizeof (sfinfo)) ;
+		sndfile = sf_open (tests [k].filename, SFM_READ, &sfinfo) ;
+
+		if (tests [k].should_open)
+		{	exit_if_true (sndfile == NULL,
+				"\n\nLine %d : sf_open ('%s', SFM_READ) failed : %s\n",
+				__LINE__, tests [k].filename, sf_strerror (NULL)
+				) ;
+			exit_if_true (sfinfo.frames != tests [k].frames,
+				"\n\nLine %d : frames (%lld) should have been %lld.\n",
+				__LINE__, (long long) sfinfo.frames, (long long) tests [k].frames
+				) ;
+			sf_close (sndfile) ;
+			}
+		else
+		{	exit_if_true (sndfile != NULL,
+				"\n\nLine %d : sf_open ('%s', SFM_READ) should have failed.\n",
+				__LINE__, tests [k].filename
+				) ;
+			exit_if_true (sf_error (NULL) != SF_ERR_MALFORMED_FILE,
+				"\n\nLine %d : error (%d) should have been SF_ERR_MALFORMED_FILE (%d).\n",
+				__LINE__, sf_error (NULL), SF_ERR_MALFORMED_FILE
+				) ;
+			} ;
+
+		unlink (tests [k].filename) ;
+		} ;
+
+	puts ("ok") ;
+} /* au_bad_data_offset_test */
+
+static void
 caf_zero_channels_test (void)
 {	/* With 0 channels, 0 bytes per packet still matches 2 * channels, so this
 	** decodes as PCM_16 and the open only fails after the close callback is
@@ -951,6 +1059,7 @@ main (void)
 
 	zero_samplerate_write_test () ;
 	bad_header_samplerate_test () ;
+	au_bad_data_offset_test () ;
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;

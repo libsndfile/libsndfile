@@ -313,6 +313,20 @@ au_read_header (SF_PRIVATE *psf)
 
 	psf_log_printf (psf, "  Data Offset : %d\n", au_fmt.dataoffset) ;
 
+	/*
+	**	The header is AU_DATA_OFFSET bytes, optionally followed by an
+	**	annotation, so the data cannot start before the end of the
+	**	header. A data size of -1 means the size is unknown; any other
+	**	negative size is malformed. Without these checks a data offset
+	**	inside the header makes the header itself be read as audio and
+	**	inflates the frame count.
+	*/
+	if (au_fmt.dataoffset < AU_DATA_OFFSET || au_fmt.datasize < -1)
+		return SFE_MALFORMED_FILE ;
+
+	if (! psf->is_pipe && psf->filelength > 0 && au_fmt.dataoffset > psf->filelength)
+		return SFE_MALFORMED_FILE ;
+
 	if (psf->fileoffset > 0 && au_fmt.datasize == -1)
 	{	psf_log_printf (psf, "  Data Size   : -1\n") ;
 		return SFE_AU_EMBED_BAD_LEN ;
