@@ -177,6 +177,16 @@ nist_read_header (SF_PRIVATE *psf)
 	if ((cptr = strstr (psf_header, "channel_count -i ")) != NULL)
 		sscanf (cptr, "channel_count -i %d", &(psf->sf.channels)) ;
 
+	if (psf->sf.channels == 0)
+	{	psf_log_printf (psf, "*** Error : zero channel count.\n") ;
+		return SFE_CHANNEL_COUNT_ZERO ;
+		} ;
+
+	if (psf->sf.channels < 0 || psf->sf.channels > SF_MAX_CHANNELS)
+	{	psf_log_printf (psf, "*** Error : bad channel count %d.\n", psf->sf.channels) ;
+		return SFE_CHANNEL_COUNT_BAD ;
+		} ;
+
 	if ((cptr = strstr (psf_header, "sample_rate -i ")) != NULL)
 		sscanf (cptr, "sample_rate -i %d", &(psf->sf.samplerate)) ;
 
@@ -302,7 +312,7 @@ nist_write_header (SF_PRIVATE *psf, int calc_length)
 		if (psf->dataend)
 			psf->datalength -= psf->filelength - psf->dataend ;
 
-		if (psf->bytewidth > 0)
+		if (psf->bytewidth > 0 && psf->sf.channels > 0)
 			psf->sf.frames = psf->datalength / ((sf_count_t) psf->bytewidth * psf->sf.channels) ;
 		} ;
 
