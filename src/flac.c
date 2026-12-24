@@ -1582,6 +1582,23 @@ flac_seek (SF_PRIVATE *psf, int UNUSED (mode), sf_count_t offset)
 			return offset ;
 			} ;
 
+		if (psf->sf.frames == SF_COUNT_MAX && offset > 0)
+		{	/*
+			** The STREAMINFO block says 0 samples, which means the length is
+			** unknown, so the check above can't tell if this is the end. If
+			** seeking to offset - 1 works, the offset is exactly the end.
+			*/
+			if (FLAC__stream_decoder_get_state (pflac->fsd) == FLAC__STREAM_DECODER_SEEK_ERROR)
+				FLAC__stream_decoder_flush (pflac->fsd) ;
+
+			if (FLAC__stream_decoder_seek_absolute (pflac->fsd, offset - 1))
+			{	/* Skip the last frame, which starts at the last sample. */
+				if (pflac->frame != NULL)
+					pflac->bufferpos = pflac->frame->header.blocksize ;
+				return offset ;
+				} ;
+			} ;
+
 		state = FLAC__stream_decoder_get_state (pflac->fsd) ;
 		if (state == FLAC__STREAM_DECODER_SEEK_ERROR)
 		{

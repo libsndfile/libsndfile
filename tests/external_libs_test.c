@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <inttypes.h>
 #include <errno.h>
 
 #if HAVE_UNISTD_H
@@ -37,6 +38,7 @@ static void major_format_test (void) ;
 static void subtype_format_test (void) ;
 static void simple_format_test (void) ;
 static void flac_subset_test (void) ;
+static void flac_seek_unknown_length_test (void) ;
 
 int
 main (void)
@@ -46,7 +48,9 @@ main (void)
 	simple_format_test () ;
 
 	if (HAVE_EXTERNAL_XIPH_LIBS)
-		flac_subset_test () ;
+	{	flac_subset_test () ;
+		flac_seek_unknown_length_test () ;
+		} ;
 
 	return 0 ;
 } /* main */
@@ -202,3 +206,72 @@ flac_subset_test (void)
 	puts ("ok") ;
 } /* flac_subset_test */
 
+
+static void
+flac_seek_unknown_length_test (void)
+{	static short data [4096], out [4096] ;
+	const char *filename = "unknown_length.flac" ;
+	SF_INFO sfinfo ;
+	SNDFILE *file ;
+	FILE *raw ;
+	unsigned char header [26] ;
+	sf_count_t total = 0, n, rc ;
+	int k ;
+
+	print_test_name (__func__, NULL) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.samplerate = 44100 ;
+	sfinfo.channels = 1 ;
+	sfinfo.format = SF_FORMAT_FLAC | SF_FORMAT_PCM_16 ;
+
+	for (k = 0 ; k < ARRAY_LEN (data) ; k++)
+		data [k] = (short) (k * 7) ;
+
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_TRUE, __LINE__) ;
+	test_writef_short_or_die (file, 0, data, ARRAY_LEN (data), __LINE__) ;
+	sf_close (file) ;
+
+	/* Set the total samples field in STREAMINFO to 0, which means unknown. */
+	raw = fopen (filename, "rb+") ;
+	exit_if_true (raw == NULL, "\n\nLine %d : could not open %s.\n\n", __LINE__, filename) ;
+	exit_if_true (fread (header, 1, sizeof (header), raw) != sizeof (header), "\n\nLine %d : short read.\n\n", __LINE__) ;
+	exit_if_true (memcmp (header, "fLaC", 4) != 0, "\n\nLine %d : not a FLAC file.\n\n", __LINE__) ;
+	header [21] &= 0xf0 ;
+	memset (header + 22, 0, 4) ;
+	fseek (raw, 0, SEEK_SET) ;
+	exit_if_true (fwrite (header, 1, sizeof (header), raw) != sizeof (header), "\n\nLine %d : short write.\n\n", __LINE__) ;
+	fclose (raw) ;
+
+	file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_TRUE, __LINE__) ;
+	exit_if_true (sfinfo.frames != SF_COUNT_MAX, "\n\nLine %d : frames (%" PRId64 ") should be SF_COUNT_MAX.\n\n", __LINE__, sfinfo.frames) ;
+
+	while ((n = sf_readf_short (file, out, 1000)) > 0)
+		total += n ;
+	exit_if_true (total != ARRAY_LEN (data), "\n\nLine %d : read %" PRId64 " frames, should be %d.\n\n", __LINE__, total, ARRAY_LEN (data)) ;
+
+	/* python-soundfile seeks to the current position after each read, so this is
+	** the seek that used to fail with "Internal psf_fseek() failed".
+	*/
+	rc = sf_seek (file, total, SEEK_SET) ;
+	exit_if_true (rc != total, "\n\nLine %d : sf_seek to end returned %" PRId64 ", should be %" PRId64 ".\n\n", __LINE__, rc, total) ;
+
+	n = sf_readf_short (file, out, 10) ;
+	exit_if_true (n != 0, "\n\nLine %d : read at end returned %" PRId64 ", should be 0.\n\n", __LINE__, n) ;
+
+	rc = sf_seek (file, 100, SEEK_SET) ;
+	exit_if_true (rc != 100, "\n\nLine %d : sf_seek to 100 returned %" PRId64 ".\n\n", __LINE__, rc) ;
+	n = sf_readf_short (file, out, 10) ;
+	exit_if_true (n != 10 || memcmp (out, data + 100, 10 * sizeof (short)) != 0, "\n\nLine %d : wrong data after seek to 100.\n\n", __LINE__) ;
+
+	rc = sf_seek (file, total, SEEK_SET) ;
+	exit_if_true (rc != total, "\n\nLine %d : second sf_seek to end returned %" PRId64 ", should be %" PRId64 ".\n\n", __LINE__, rc, total) ;
+
+	rc = sf_seek (file, total + 1, SEEK_SET) ;
+	exit_if_true (rc != -1, "\n\nLine %d : sf_seek past end returned %" PRId64 ", should be -1.\n\n", __LINE__, rc) ;
+
+	sf_close (file) ;
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* flac_seek_unknown_length_test */
