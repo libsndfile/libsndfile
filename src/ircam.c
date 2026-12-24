@@ -22,6 +22,8 @@
 #include	<fcntl.h>
 #include	<string.h>
 #include	<ctype.h>
+#include	<limits.h>
+#include	<math.h>
 
 #include	"sndfile.h"
 #include	"sfendian.h"
@@ -147,11 +149,15 @@ ircam_read_header	(SF_PRIVATE *psf)
 
 	psf->endian = SF_ENDIAN_LITTLE ;
 
-	if (psf->sf.channels > SF_MAX_CHANNELS)
+	if (psf->sf.channels < 1 || psf->sf.channels > SF_MAX_CHANNELS)
 	{	psf_binheader_readf (psf, "Epmf44", 0, &marker, &samplerate, &(psf->sf.channels), &encoding) ;
 
 		/* Sanity checking for endian-ness detection. */
-		if (psf->sf.channels > SF_MAX_CHANNELS)
+		if (psf->sf.channels == 0)
+		{	psf_log_printf (psf, "marker: 0x%X\n", marker) ;
+			return SFE_CHANNEL_COUNT_ZERO ;
+			} ;
+		if (psf->sf.channels < 0 || psf->sf.channels > SF_MAX_CHANNELS)
 		{	psf_log_printf (psf, "marker: 0x%X\n", marker) ;
 			return SFE_IRCAM_BAD_CHANNELS ;
 			} ;
@@ -160,6 +166,13 @@ ircam_read_header	(SF_PRIVATE *psf)
 		} ;
 
 	psf_log_printf (psf, "marker: 0x%X\n", marker) ;
+
+	if (! isfinite (samplerate) || samplerate < 1.0f || samplerate >= (float) INT_MAX)
+	{	char sr_buf [32] ;
+		snprintf (sr_buf, sizeof (sr_buf), "%g", samplerate) ;
+		psf_log_printf (psf, "*** Bad sample rate : %s\n", sr_buf) ;
+		return SFE_MALFORMED_FILE ;
+		} ;
 
 	psf->sf.samplerate = psf_lrintf (samplerate) ;
 
