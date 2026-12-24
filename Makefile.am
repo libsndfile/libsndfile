@@ -221,7 +221,7 @@ check_PROGRAMS += tests/sfversion tests/floating_point_test tests/write_read_tes
 	tests/locale_test tests/win32_ordinal_test tests/ogg_test tests/compression_size_test \
 	tests/checksum_test tests/external_libs_test tests/rdwr_test tests/format_check_test $(CPP_TEST) \
 	tests/channel_test tests/long_read_write_test tests/stdin_test tests/stdout_test \
-	tests/dither_test tests/fix_this tests/largefile_test tests/benchmark tests/ogg_opus_test \
+	tests/dither_test tests/fix_this tests/largefile_test tests/benchmark tests/ogg_flac_test tests/ogg_opus_test \
 	tests/mpeg_test
 
 BUILT_SOURCES += \
@@ -343,6 +343,10 @@ tests_virtual_io_test_LDADD = src/libsndfile.la
 
 tests_ogg_test_SOURCES = tests/ogg_test.c tests/utils.c tests/utils.h
 tests_ogg_test_LDADD = src/libsndfile.la
+
+tests_ogg_flac_test_CFLAGS = $(EXTERNAL_XIPH_CFLAGS)
+tests_ogg_flac_test_SOURCES = tests/ogg_flac_test.c tests/utils.c tests/utils.h
+tests_ogg_flac_test_LDADD = src/libsndfile.la $(FLAC_LIBS)
 
 tests_ogg_opus_test_SOURCES = tests/ogg_opus_test.c tests/utils.c tests/utils.h
 tests_ogg_opus_test_LDADD = src/libsndfile.la

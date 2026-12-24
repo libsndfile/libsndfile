@@ -348,6 +348,9 @@ echo "----------------------------------------------------------------------"
 echo "  $sfversion passed tests on OGG/VORBIS files."
 echo "----------------------------------------------------------------------"
 
+# ogg-flac-tests
+./tests/ogg_flac_test@EXEEXT@
+
 # opus-tests
 ./tests/ogg_opus_test@EXEEXT@
 ./tests/compression_size_test@EXEEXT@ opus

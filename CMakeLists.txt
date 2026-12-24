@@ -1290,6 +1290,15 @@ if (BUILD_TESTING)
 			$<$<BOOL:${LIBM_REQUIRED}>:m>
 		)
 
+	add_executable (ogg_flac_test tests/ogg_flac_test.c)
+	target_link_libraries (ogg_flac_test
+		PRIVATE
+			sndfile
+			test_utils
+			$<$<BOOL:${LIBM_REQUIRED}>:m>
+			$<$<BOOL:${HAVE_EXTERNAL_XIPH_LIBS}>:FLAC::FLAC>
+		)
+
 	add_executable (ogg_opus_test tests/ogg_opus_test.c)
 	target_link_libraries (ogg_opus_test
 		PRIVATE
@@ -1533,6 +1542,9 @@ if (BUILD_TESTING)
 	add_test (lossy_comp_test_ogg_vorbis lossy_comp_test ogg_vorbis)
 	add_test (string_test_ogg string_test ogg)
 	add_test (misc_test_ogg misc_test ogg)
+
+	### ogg-flac-tests ###
+	add_test (ogg_flac_test ogg_flac_test)
 
 	### opus-tests ###
 	add_test (ogg_opus_test ogg_opus_test)

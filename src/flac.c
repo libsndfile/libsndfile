@@ -91,6 +91,9 @@ typedef struct
 
 	unsigned compression ;
 
+	/* TRUE if the FLAC stream is wrapped in an Ogg container. */
+	int is_ogg ;
+
 } FLAC_PRIVATE ;
 
 typedef struct
@@ -380,6 +383,17 @@ sf_flac_read_callback (const FLAC__StreamDecoder * UNUSED (decoder), FLAC__byte 
 	*bytes = psf_fread (buffer, 1, *bytes, psf) ;
 	if (*bytes > 0 && psf->error == 0)
 		return FLAC__STREAM_DECODER_READ_STATUS_CONTINUE ;
+
+	/* For an Ogg wrapped stream the decoder aspect pulls the whole page
+	** sequence (including the trailing pages holding the granule position)
+	** while resolving the headers, so reaching the end of the file is the
+	** normal termination and must be reported as END_OF_STREAM. Reporting
+	** ABORT there leaves the decoder in the ABORTED state before any audio
+	** frame is decoded.
+	*/
+	if (*bytes == 0 && psf->error == 0 && psf->codec_data != NULL
+			&& ((FLAC_PRIVATE*) psf->codec_data)->is_ogg)
+		return FLAC__STREAM_DECODER_READ_STATUS_END_OF_STREAM ;
 
 	return FLAC__STREAM_DECODER_READ_STATUS_ABORT ;
 } /* sf_flac_read_callback */
@@ -911,8 +925,21 @@ flac_read_header (SF_PRIVATE *psf)
 
 	FLAC__stream_decoder_set_metadata_respond_all (pflac->fsd) ;
 
-	if (FLAC__stream_decoder_init_stream (pflac->fsd, sf_flac_read_callback, sf_flac_seek_callback, sf_flac_tell_callback, sf_flac_length_callback, sf_flac_eof_callback, sf_flac_write_callback, sf_flac_meta_callback, sf_flac_error_callback, psf) != FLAC__STREAM_DECODER_INIT_STATUS_OK)
-		return SFE_FLAC_INIT_DECODER ;
+	/* A stream wrapped in an Ogg container must be handed to the Ogg aware
+	** decoder entry point. Using the native FLAC entry point makes the decoder
+	** treat the leading 'OggS' page header as a corrupt frame header, so the
+	** whole stream is rejected with LOST_SYNC before any metadata is parsed.
+	*/
+	pflac->is_ogg = (SF_CONTAINER (psf->sf.format) == SF_CONTAINER (SF_FORMAT_OGGFLAC)) ? SF_TRUE : SF_FALSE ;
+
+	if (pflac->is_ogg)
+	{	if (FLAC__stream_decoder_init_ogg_stream (pflac->fsd, sf_flac_read_callback, sf_flac_seek_callback, sf_flac_tell_callback, sf_flac_length_callback, sf_flac_eof_callback, sf_flac_write_callback, sf_flac_meta_callback, sf_flac_error_callback, psf) != FLAC__STREAM_DECODER_INIT_STATUS_OK)
+			return SFE_FLAC_INIT_DECODER ;
+		}
+	else
+	{	if (FLAC__stream_decoder_init_stream (pflac->fsd, sf_flac_read_callback, sf_flac_seek_callback, sf_flac_tell_callback, sf_flac_length_callback, sf_flac_eof_callback, sf_flac_write_callback, sf_flac_meta_callback, sf_flac_error_callback, psf) != FLAC__STREAM_DECODER_INIT_STATUS_OK)
+			return SFE_FLAC_INIT_DECODER ;
+		} ;
 
 	FLAC__stream_decoder_process_until_end_of_metadata (pflac->fsd) ;
 
