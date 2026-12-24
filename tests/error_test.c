@@ -509,6 +509,68 @@ caf_zero_channels_test (void)
 	puts ("ok") ;
 } /* caf_zero_channels_test */
 
+static void
+mat5_nist_zero_channels_test (void)
+{	/* A MAT5 file with rows == 0 and cols > 0 and a NIST file with a zero
+	** channel_count used to divide by bytewidth * channels when the header
+	** was rewritten during SFM_RDWR cleanup. Both opens must fail.
+	*/
+	unsigned char mat5_data [192] = { 0 } ;
+	static const char nist_data [] =
+		"NIST_1A\n"
+		"   1024\n"
+		"channel_count -i 0\n"
+		"sample_rate -i 44100\n"
+		"sample_coding -s3 pcm\n"
+		"sample_n_bytes -i 2\n"
+		"sample_sig_bits -i 16\n"
+		"sample_count -i 0\n"
+		"end_head\n" ;
+	const char *filename ;
+	SNDFILE *sndfile ;
+	SF_INFO sfinfo ;
+
+	print_test_name (__func__, "") ;
+
+	/* Little endian MAT5 with a single 'wavedata' matrix, rows == 0, cols == 1. */
+	memcpy (mat5_data, "MATLAB 5.0 MAT-file", 19) ;
+	mat5_data [125] = 1 ;	/* Version 0x0100. */
+	mat5_data [126] = 'I' ;
+	mat5_data [127] = 'M' ;
+	mat5_data [128] = 14 ;	/* miMATRIX */
+	mat5_data [136] = 6 ;	/* miUINT32 array flags, 8 bytes, all zero. */
+	mat5_data [140] = 8 ;
+	mat5_data [152] = 5 ;	/* miINT32 dimensions, 8 bytes. */
+	mat5_data [156] = 8 ;
+	mat5_data [164] = 1 ;	/* Rows at 160 is 0, cols at 164 is 1. */
+	mat5_data [168] = 1 ;	/* miINT8 name, 8 bytes. */
+	mat5_data [172] = 8 ;
+	memcpy (mat5_data + 176, "wavedata", 8) ;
+	mat5_data [184] = 3 ;	/* miINT16 data, 0 bytes. */
+
+	filename = "zero_channels.mat" ;
+	dump_data_to_file (filename, mat5_data, sizeof (mat5_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_RDWR, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_RDWR) with zero channels should have failed.\n",
+		__LINE__, filename) ;
+	unlink (filename) ;
+
+	filename = "zero_channels.nist" ;
+	dump_data_to_file (filename, nist_data, sizeof (nist_data) - 1) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_RDWR, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s', SFM_RDWR) with zero channels should have failed.\n",
+		__LINE__, filename) ;
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* mat5_nist_zero_channels_test */
+
 /*
 **	CAF/ALAC files from issue #1202, cut down to the start of their audio
 **	data. Their magic cookie has kb 0, which made the entropy decoder shift
@@ -952,6 +1014,7 @@ main (void)
 	zero_samplerate_write_test () ;
 	bad_header_samplerate_test () ;
 	caf_zero_channels_test () ;
+	mat5_nist_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
 
