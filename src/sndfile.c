@@ -2711,8 +2711,15 @@ try_resource_fork (SF_PRIVATE * psf)
 		return 0 ;
 		} ;
 
-	/* More checking here. */
 	psf_log_printf (psf, "Resource fork : %s\n", psf->rsrc.path) ;
+
+	/* Don't take any resource fork as a sign of an SD2 file. */
+	if (sd2_probe_rsrc_fork (psf) == SF_FALSE)
+	{	psf_log_printf (psf, "Resource fork has no SD2 'STR ' resource, ignoring it.\n") ;
+		psf_close_rsrc (psf) ;
+		psf->error = old_error ;
+		return 0 ;
+		} ;
 
 	return SF_FORMAT_SD2 ;
 } /* try_resource_fork */

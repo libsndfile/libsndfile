@@ -857,6 +857,7 @@ int		paf_open	(SF_PRIVATE *psf) ;
 int		pvf_open	(SF_PRIVATE *psf) ;
 int		raw_open	(SF_PRIVATE *psf) ;
 int		sd2_open	(SF_PRIVATE *psf) ;
+int		sd2_probe_rsrc_fork (SF_PRIVATE *psf) ;
 int		sds_open	(SF_PRIVATE *psf) ;
 int		svx_open	(SF_PRIVATE *psf) ;
 int		voc_open	(SF_PRIVATE *psf) ;
