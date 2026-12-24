@@ -509,6 +509,71 @@ caf_zero_channels_test (void)
 	puts ("ok") ;
 } /* caf_zero_channels_test */
 
+static void
+caf_bad_samplerate_test (void)
+{	/* The 'desc' sample rate is a double in the file but an int in
+	** SF_INFO, so a non-finite, negative or over-large rate must be
+	** rejected before it is converted with psf_lrint ().
+	*/
+	static const unsigned char caf_data [72] =
+	{	0x63, 0x61, 0x66, 0x66, 0x00, 0x01, 0x00, 0x00, 0x64, 0x65, 0x73, 0x63,	/* caff, version 1, flags 0, desc */
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x40, 0xE5, 0x88, 0x80,	/* desc size 32, 44100.0 */
+		0x00, 0x00, 0x00, 0x00, 0x6C, 0x70, 0x63, 0x6D, 0x00, 0x00, 0x00, 0x00,	/* lpcm, format flags 0 */
+		0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,	/* bytes / packet 2, frames / packet 1, channels 1 */
+		0x00, 0x00, 0x00, 0x10, 0x64, 0x61, 0x74, 0x61, 0x00, 0x00, 0x00, 0x00,	/* bits / channel 16, data */
+		0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,	/* data size 8, edit 0, 4 bytes audio */
+		} ;
+	/* Big-endian doubles: +inf, NaN, -44100.0, 0.0 and 2^31. */
+	static const unsigned char bad_rates [5] [8] =
+	{	{ 0x7F, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
+		{ 0x7F, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
+		{ 0xC0, 0xE5, 0x88, 0x80, 0x00, 0x00, 0x00, 0x00 },
+		{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
+		{ 0x41, 0xE0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
+		} ;
+	const char	*filename = "bad_samplerate.caf" ;
+	unsigned char buf [sizeof (caf_data)] ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+	int			k ;
+
+	print_test_name (__func__, "") ;
+
+	/* The unmodified file opens at 44100 Hz. */
+	dump_data_to_file (filename, caf_data, sizeof (caf_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s') failed : %s\n", __LINE__, filename, sf_strerror (NULL)
+		) ;
+	exit_if_true (sfinfo.samplerate != 44100,
+		"\n\nLine %d : samplerate (%d) should have been 44100.\n", __LINE__, sfinfo.samplerate
+		) ;
+	sf_close (sndfile) ;
+
+	for (k = 0 ; k < 5 ; k++)
+	{	memcpy (buf, caf_data, sizeof (buf)) ;
+		memcpy (buf + 20, bad_rates [k], 8) ;
+		dump_data_to_file (filename, buf, sizeof (buf)) ;
+
+		memset (&sfinfo, 0, sizeof (sfinfo)) ;
+		sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+		exit_if_true (sndfile != NULL,
+			"\n\nLine %d : sf_open ('%s') with bad sample rate %d should have failed.\n",
+			__LINE__, filename, k
+			) ;
+		exit_if_true (sf_error (NULL) != SF_ERR_MALFORMED_FILE,
+			"\n\nLine %d : error (%d) should have been SF_ERR_MALFORMED_FILE (%d).\n",
+			__LINE__, sf_error (NULL), SF_ERR_MALFORMED_FILE
+			) ;
+		} ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* caf_bad_samplerate_test */
+
 /*
 **	CAF/ALAC files from issue #1202, cut down to the start of their audio
 **	data. Their magic cookie has kb 0, which made the entropy decoder shift
@@ -952,6 +1017,7 @@ main (void)
 	zero_samplerate_write_test () ;
 	bad_header_samplerate_test () ;
 	caf_zero_channels_test () ;
+	caf_bad_samplerate_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
 

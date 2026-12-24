@@ -22,6 +22,7 @@
 #include	<stdlib.h>
 #include	<string.h>
 #include	<ctype.h>
+#include	<limits.h>
 #include	<math.h>
 #include	<inttypes.h>
 
@@ -403,6 +404,11 @@ caf_read_header (SF_PRIVATE *psf)
 
 	if (chunk_size < SIGNED_SIZEOF (DESC_CHUNK))
 	{	psf_log_printf (psf, "**** Chunk size too small. Should be > 32 bytes.\n") ;
+		return SFE_MALFORMED_FILE ;
+		} ;
+
+	if (! isfinite (srate) || srate < 1.0 || srate > INT_MAX)
+	{	psf_log_printf (psf, "**** Bad sample rate : %s\n", ubuf.cbuf) ;
 		return SFE_MALFORMED_FILE ;
 		} ;
 
