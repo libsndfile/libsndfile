@@ -499,6 +499,10 @@ caf_read_header (SF_PRIVATE *psf)
 				break ;
 
 			case data_MARKER :
+				if (chunk_size < 4)
+				{	psf_log_printf (psf, "%M : %D (should be >= 4)\n", marker, chunk_size) ;
+					return SFE_MALFORMED_FILE ;
+					} ;
 				psf_binheader_readf (psf, "E4", &k) ;
 				if (chunk_size == -1)
 				{	psf_log_printf (psf, "%M : -1\n") ;
@@ -513,6 +517,9 @@ caf_read_header (SF_PRIVATE *psf)
 					/* Subtract the 4 bytes of the 'edit' field above. */
 					psf->datalength = chunk_size - 4 ;
 					} ;
+
+				if (psf->datalength < 0)
+					return SFE_MALFORMED_FILE ;
 
 				psf_log_printf (psf, "  edit : %u\n", k) ;
 
@@ -565,7 +572,7 @@ caf_read_header (SF_PRIVATE *psf)
 
 			case info_MARKER :
 				if (chunk_size < 4)
-				{	psf_log_printf (psf, "%M : %D (should be > 4)\n", marker, chunk_size) ;
+				{	psf_log_printf (psf, "%M : %D (should be >= 4)\n", marker, chunk_size) ;
 					return SFE_MALFORMED_FILE ;
 					}
 				else if (chunk_size > psf->filelength - psf->header.indx)
@@ -574,7 +581,11 @@ caf_read_header (SF_PRIVATE *psf)
 					} ;
 				psf_log_printf (psf, "%M : %D\n", marker, chunk_size) ;
 				if (chunk_size > 4)
-					caf_read_strings (psf, chunk_size - 4) ;
+				{	if ((error = caf_read_strings (psf, chunk_size - 4)))
+						return error ;
+					}
+				else
+					psf_binheader_readf (psf, "j", (size_t) chunk_size) ;
 				break ;
 
 			default :
@@ -896,11 +907,21 @@ caf_read_strings (SF_PRIVATE * psf, sf_count_t chunk_size)
 {	char *buf ;
 	char *key, *value ;
 	uint32_t count, hash ;
+	int bytesread ;
 
-	if ((buf = malloc (chunk_size + 1)) == NULL)
+	if (chunk_size <= 0 || chunk_size > 16 * 1024 * 1024)
+	{	psf_log_printf (psf, "  Info chunk size (%D) out of range.\n", chunk_size) ;
+		return SFE_MALFORMED_FILE ;
+		} ;
+
+	if ((buf = malloc ((size_t) chunk_size + 1)) == NULL)
 		return (psf->error = SFE_MALLOC_FAILED) ;
 
-	psf_binheader_readf (psf, "E4b", &count, buf, (size_t) chunk_size) ;
+	bytesread = psf_binheader_readf (psf, "E4b", &count, buf, (size_t) chunk_size) ;
+	if (bytesread < 4 || (sf_count_t) bytesread < chunk_size + 4)
+	{	free (buf) ;
+		return SFE_MALFORMED_FILE ;
+		} ;
 	psf_log_printf (psf, " count: %u\n", count) ;
 
 	/* Force terminate `buf` to make sure. */
