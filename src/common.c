@@ -1302,6 +1302,40 @@ psf_log_SF_INFO (SF_PRIVATE *psf)
 } /* psf_dump_SFINFO */
 
 /*========================================================================================
+** Length to frame count conversion that is aware of unknown lengths.
+*/
+
+static sf_count_t
+psf_saturating_mul (sf_count_t a, sf_count_t b)
+{	if (a <= 0 || b <= 0)
+		return 0 ;
+	if (a >= SF_COUNT_MAX || b >= SF_COUNT_MAX)
+		return SF_COUNT_MAX ;
+	if (a > SF_COUNT_MAX / b)
+		return SF_COUNT_MAX ;
+	return a * b ;
+} /* psf_saturating_mul */
+
+sf_count_t
+psf_frames_from_length (SF_PRIVATE *psf, sf_count_t length, sf_count_t bytesperframe)
+{	if (length <= 0 || bytesperframe <= 0)
+		return 0 ;
+
+	/* A length derived from an unknown filelength (pipe) is not a measurement.
+	** The frame count is unknown as well, so return the same marker. */
+	if (psf->filelength == SF_COUNT_MAX && psf->dataoffset >= 0
+			&& length >= psf->filelength - psf->dataoffset)
+		return SF_COUNT_MAX ;
+
+	return SF_MIN (length / bytesperframe, SF_COUNT_MAX) ;
+} /* psf_frames_from_length */
+
+sf_count_t
+psf_frames_from_blocks (sf_count_t blocks, sf_count_t samplesperblock)
+{	return psf_saturating_mul (blocks, samplesperblock) ;
+} /* psf_frames_from_blocks */
+
+/*========================================================================================
 */
 
 int

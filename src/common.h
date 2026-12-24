@@ -754,6 +754,16 @@ void psf_strlcpy_crlf (char *dest, const char *src, size_t destmax, size_t srcma
 
 sf_count_t psf_decode_frame_count (SF_PRIVATE *psf) ;
 
+/* Frame count helpers that are aware of unknown (pipe/stream) lengths.
+** A pipe has no file length: psf->filelength is SF_COUNT_MAX and every
+** length derived from it is a placeholder, not a measurement. Turning that
+** placeholder into a frame count overflowed a signed sf_count_t (vox, paf24)
+** or produced ~2^62 frames in many readers. Read paths should use these
+** helpers to derive frame counts from data lengths.
+*/
+sf_count_t psf_frames_from_length (SF_PRIVATE *psf, sf_count_t length, sf_count_t bytesperframe) ;
+sf_count_t psf_frames_from_blocks (sf_count_t blocks, sf_count_t samplesperblock) ;
+
 /* Functions used when writing file headers. */
 
 int		psf_binheader_writef	(SF_PRIVATE *psf, const char *format, ...) ;

@@ -173,7 +173,7 @@ avr_read_header (SF_PRIVATE *psf)
 	psf->blockwidth = (sf_count_t) psf->sf.channels * psf->bytewidth ;
 
 	if (psf->sf.frames == 0 && psf->blockwidth)
-		psf->sf.frames = (psf->filelength - psf->dataoffset) / psf->blockwidth ;
+		psf->sf.frames = psf_frames_from_length (psf, psf->filelength - psf->dataoffset, psf->blockwidth) ;
 
 	return 0 ;
 } /* avr_read_header */

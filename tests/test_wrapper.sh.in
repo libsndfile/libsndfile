@@ -371,6 +371,7 @@ echo "----------------------------------------------------------------------"
 ./tests/stdio_test@EXEEXT@
 ./tests/pipe_test@EXEEXT@
 ./tests/virtual_io_test@EXEEXT@
+./tests/pipe_frames_test@EXEEXT@
 echo "----------------------------------------------------------------------"
 echo "  $sfversion passed stdio/pipe/vio tests."
 echo "----------------------------------------------------------------------"

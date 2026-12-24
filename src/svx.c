@@ -90,7 +90,7 @@ svx_open	(SF_PRIVATE *psf)
 
 		psf->blockwidth = (sf_count_t) psf->sf.channels * psf->bytewidth ;
 		if (psf->blockwidth)
-			psf->sf.frames = psf->datalength / psf->blockwidth ;
+			psf->sf.frames = psf_frames_from_length (psf, psf->datalength, psf->blockwidth) ;
 
 		psf_fseek (psf, psf->dataoffset, SEEK_SET) ;
 		} ;

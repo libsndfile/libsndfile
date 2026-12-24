@@ -393,9 +393,9 @@ w64_read_header	(SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 
 	if (psf->blockwidth)
 	{	if (psf->filelength - psf->dataoffset < psf->datalength)
-			psf->sf.frames = (psf->filelength - psf->dataoffset) / psf->blockwidth ;
+			psf->sf.frames = psf_frames_from_length (psf, psf->filelength - psf->dataoffset, psf->blockwidth) ;
 		else
-			psf->sf.frames = psf->datalength / psf->blockwidth ;
+			psf->sf.frames = psf_frames_from_length (psf, psf->datalength, psf->blockwidth) ;
 		} ;
 
 	switch (format)

@@ -182,7 +182,7 @@ pvf_read_header (SF_PRIVATE *psf)
 	psf->blockwidth = (sf_count_t) psf->sf.channels * psf->bytewidth ;
 
 	if (! psf->sf.frames && psf->blockwidth)
-		psf->sf.frames = (psf->filelength - psf->dataoffset) / psf->blockwidth ;
+		psf->sf.frames = psf_frames_from_length (psf, psf->filelength - psf->dataoffset, psf->blockwidth) ;
 
 	return 0 ;
 } /* pvf_read_header */

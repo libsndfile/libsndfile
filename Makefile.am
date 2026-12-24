@@ -314,6 +314,11 @@ tests_stdio_test_LDADD = src/libsndfile.la
 tests_pipe_test_SOURCES = tests/pipe_test.c tests/utils.c tests/utils.h
 tests_pipe_test_LDADD = src/libsndfile.la
 
+check_PROGRAMS += tests/pipe_frames_test
+
+tests_pipe_frames_test_SOURCES = tests/pipe_frames_test.c tests/utils.c tests/utils.h
+tests_pipe_frames_test_LDADD = src/libsndfile.la
+
 tests_benchmark_SOURCES = tests/benchmark.c tests/utils.h
 tests_benchmark_LDADD = src/libsndfile.la
 

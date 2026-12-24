@@ -249,7 +249,7 @@ double64_init	(SF_PRIVATE *psf)
 	else
 		psf->datalength = 0 ;
 
-	psf->sf.frames = psf->datalength / psf->blockwidth ;
+	psf->sf.frames = psf_frames_from_length (psf, psf->datalength, psf->blockwidth) ;
 
 	return 0 ;
 } /* double64_init */

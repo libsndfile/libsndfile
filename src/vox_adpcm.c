@@ -104,7 +104,8 @@ vox_adpcm_init (SF_PRIVATE *psf)
 		psf->sf.samplerate	= 8000 ;
 	psf->sf.channels	= 1 ;
 
-	psf->sf.frames = psf->filelength * 2 ;
+	/* Two samples per byte, but an unknown length stays unknown. */
+	psf->sf.frames = psf_frames_from_blocks (psf_frames_from_length (psf, psf->filelength, 1), 2) ;
 
 	psf->sf.seekable = SF_FALSE ;
 	psf->codec_close = codec_close ;

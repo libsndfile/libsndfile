@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <limits.h>
 
 #include "sndfile.h"
 #include "sfendian.h"
@@ -78,6 +79,7 @@ int
 gsm610_init	(SF_PRIVATE *psf)
 {	GSM610_PRIVATE	*pgsm610 ;
 	int		true_flag = 1 ;
+	sf_count_t	blocks ;
 
 	if (psf->codec_data != NULL)
 	{	psf_log_printf (psf, "*** psf->codec_data is not NULL.\n") ;
@@ -134,7 +136,9 @@ Need separate gsm_data structs for encode and decode.
 
 	if (psf->file.mode == SFM_READ)
 	{	if (psf->datalength % pgsm610->blocksize == 0)
-			pgsm610->blocks = psf->datalength / pgsm610->blocksize ;
+		{	blocks = psf_frames_from_length (psf, psf->datalength, pgsm610->blocksize) ;
+			pgsm610->blocks = (blocks > INT_MAX) ? INT_MAX : (int) blocks ;
+			}
 		else if (psf->datalength % pgsm610->blocksize == 1 && pgsm610->blocksize == GSM610_BLOCKSIZE)
 		{	/*
 			**	Weird AIFF specific case.
@@ -143,14 +147,18 @@ Need separate gsm_data structs for encode and decode.
 			**	chunk. The SSND chunk then gets padded on write which means that
 			**	when it is read the datalength is too big by 1.
 			*/
-			pgsm610->blocks = psf->datalength / pgsm610->blocksize ;
+			blocks = psf_frames_from_length (psf, psf->datalength, pgsm610->blocksize) ;
+			pgsm610->blocks = (blocks > INT_MAX) ? INT_MAX : (int) blocks ;
 			}
 		else
 		{	psf_log_printf (psf, "*** Warning : data chunk seems to be truncated.\n") ;
-			pgsm610->blocks = psf->datalength / pgsm610->blocksize + 1 ;
+			blocks = psf_frames_from_length (psf, psf->datalength, pgsm610->blocksize) ;
+			if (blocks < SF_COUNT_MAX)
+				blocks += 1 ;
+			pgsm610->blocks = (blocks > INT_MAX) ? INT_MAX : (int) blocks ;
 			} ;
 
-		psf->sf.frames = (sf_count_t) pgsm610->samplesperblock * pgsm610->blocks ;
+		psf->sf.frames = psf_frames_from_blocks (blocks, pgsm610->samplesperblock) ;
 
 		psf_fseek (psf, psf->dataoffset, SEEK_SET) ;
 
