@@ -89,6 +89,9 @@ gsm610_init	(SF_PRIVATE *psf)
 
 	psf->sf.seekable = SF_FALSE ;
 
+	if (psf->sf.channels != 1)
+		return SFE_GSM610_NOT_MONO ;
+
 	if ((pgsm610 = calloc (1, sizeof (GSM610_PRIVATE))) == NULL)
 		return SFE_MALLOC_FAILED ;
 

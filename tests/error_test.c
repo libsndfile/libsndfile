@@ -932,6 +932,74 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+/*
+**	GSM 6.10 is a mono codec and sf_format_check () only allows it with one
+**	channel. The WAV and W64 readers always rejected anything else, but the
+**	AIFF/AIFC reader accepted a multi channel 'COMM' chunk and decoded the
+**	mono stream as if it were interleaved audio. The check now lives in
+**	gsm610_init () so every container inherits it.
+*/
+
+static void
+aiff_gsm_channels_test (void)
+{	const char	*filename = "gsm_channels.aiff" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+	FILE		*file ;
+	short		buffer [320] ;
+	unsigned char	data [4096] ;
+	size_t		len, k ;
+
+	print_test_name (__func__, filename) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.samplerate = 8000 ;
+	sfinfo.channels = 1 ;
+	sfinfo.format = SF_FORMAT_AIFF | SF_FORMAT_GSM610 ;
+
+	/* Positive control : the mono file written by the library must open. */
+	sndfile = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, __LINE__) ;
+	memset (buffer, 0, sizeof (buffer)) ;
+	sf_writef_short (sndfile, buffer, ARRAY_LEN (buffer)) ;
+	sf_close (sndfile) ;
+
+	sndfile = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_FALSE, __LINE__) ;
+	exit_if_true (sfinfo.channels != 1,
+		"\n\nLine %d : channels (%d) should have been 1.\n", __LINE__, sfinfo.channels) ;
+	sf_close (sndfile) ;
+
+	/* Now patch numChannels in the AIFC 'COMM' chunk from 1 to 2. */
+	file = fopen (filename, "r+b") ;
+	exit_if_true (file == NULL,
+		"\n\nLine %d : fopen ('%s') failed : %s\n", __LINE__, filename, strerror (errno)) ;
+
+	len = fread (data, 1, sizeof (data), file) ;
+	exit_if_true (len < 32, "\n\nLine %d : short read (%zd).\n", __LINE__, len) ;
+
+	for (k = 0 ; k + 16 < len ; k++)
+		if (! memcmp (data + k, "COMM", 4))
+			break ;
+
+	exit_if_true (k + 16 >= len, "\n\nLine %d : AIFC file has no COMM chunk.\n", __LINE__) ;
+	exit_if_true (data [k + 8] != 0 || data [k + 9] != 1,
+		"\n\nLine %d : numChannels (%d) should have been 1.\n", __LINE__, data [k + 9]) ;
+
+	data [k + 8] = 0 ;
+	data [k + 9] = 2 ;
+
+	rewind (file) ;
+	fwrite (data, 1, len, file) ;
+	fclose (file) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : AIFC GSM file with 2 channels should not have opened.\n", __LINE__) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* aiff_gsm_channels_test */
+
 int
 main (void)
 {
@@ -954,6 +1022,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	aiff_gsm_channels_test () ;
 
 	return 0 ;
 } /* main */
