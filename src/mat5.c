@@ -472,7 +472,7 @@ skip_samplerate :
 		return SFE_MALFORMED_FILE ;
 		} ;
 
-	psf->sf.channels		= rows ;
+	psf->sf.channels	= rows ;
 	psf->sf.frames		= cols ;
 
 	psf->sf.format = psf->endian | SF_FORMAT_MAT5 ;
@@ -494,7 +494,7 @@ skip_samplerate :
 				psf_log_printf (psf, "Data type : 32 bit PCM\n") ;
 				psf->sf.format |= SF_FORMAT_PCM_32 ;
 				psf->bytewidth = 4 ;
-			break ;
+				break ;
 
 		case MAT5_TYPE_INT16 :
 				psf_log_printf (psf, "Data type : 16 bit PCM\n") ;
