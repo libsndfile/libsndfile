@@ -172,7 +172,8 @@ mat5_write_header (SF_PRIVATE *psf, int calc_length)
 		if (psf->dataend)
 			psf->datalength -= psf->filelength - psf->dataend ;
 
-		psf->sf.frames = psf->datalength / (psf->bytewidth * psf->sf.channels) ;
+		if (psf->bytewidth > 0 && psf->sf.channels > 0) 
+			psf->sf.frames = psf->datalength / ((sf_count_t) psf->bytewidth * psf->sf.channels) ;
 		} ;
 
 	switch (SF_CODEC (psf->sf.format))
@@ -455,12 +456,23 @@ mat5_read_header (SF_PRIVATE *psf)
 skip_samplerate :
 	/*++++++++++++++++++++++++++++++++++++++++++++++++++*/
 
-	if (rows == 0 && cols == 0)
+	if (rows == 0)
 	{	psf_log_printf (psf, "*** Error : zero channel count.\n") ;
 		return SFE_CHANNEL_COUNT_ZERO ;
 		} ;
 
-	psf->sf.channels	= rows ;
+
+	if (rows < 0 || rows > SF_MAX_CHANNELS)
+	{	psf_log_printf (psf, "*** Error : bad channel count %d.\n", rows) ;
+		return SFE_CHANNEL_COUNT_BAD ;
+		} ;
+
+	if (cols < 0)
+	{	psf_log_printf (psf, "*** Error : bad frame count %d.\n", cols) ;
+		return SFE_MALFORMED_FILE ;
+		} ;
+
+	psf->sf.channels		= rows ;
 	psf->sf.frames		= cols ;
 
 	psf->sf.format = psf->endian | SF_FORMAT_MAT5 ;
@@ -482,7 +494,7 @@ skip_samplerate :
 				psf_log_printf (psf, "Data type : 32 bit PCM\n") ;
 				psf->sf.format |= SF_FORMAT_PCM_32 ;
 				psf->bytewidth = 4 ;
-				break ;
+			break ;
 
 		case MAT5_TYPE_INT16 :
 				psf_log_printf (psf, "Data type : 16 bit PCM\n") ;
