@@ -979,7 +979,7 @@ aiff_read_header (SF_PRIVATE *psf, COMM_CHUNK *comm_fmt)
 	if (! (found_chunk & HAVE_COMM))
 		return SFE_AIFF_SSND_NO_COMM ;
 
-	if (! psf->dataoffset)
+	if (psf->dataoffset <= 0)
 		return SFE_AIFF_NO_DATA ;
 
 	return 0 ;

@@ -35,6 +35,10 @@
 #include "sf_unistd.h"
 #endif
 
+#if HAVE_SYS_WAIT_H
+#include <sys/wait.h>
+#endif
+
 #include <sndfile.h>
 
 #include "utils.h"
@@ -279,6 +283,77 @@ wav_list_huge_subchunk_test (const char * filename)
 	unlink (filename) ;
 	puts ("ok") ;
 } /* wav_list_huge_subchunk_test */
+
+static void
+aiff_no_ssnd_test (const char *filename)
+{	/* An AIFF/AIFC header without any SSND chunk left psf->dataoffset at the
+	** value assigned in psf_open_file (), which is -1. The codec init
+	** functions then computed a data length and a frame count from that, so a
+	** plain file was rejected with an internal error and a pipe (filelength is
+	** SF_COUNT_MAX) produced a signed integer overflow.
+	*/
+	static const unsigned char hdr [] =
+	{	0x46, 0x4F, 0x52, 0x4D, 0x00, 0x00, 0x0F, 0xE4, 0x41, 0x49, 0x46, 0x46,
+		0x43, 0x4F, 0x4D, 0x4D, 0x00, 0x00, 0x00, 0x12, 0x00, 0x02, 0x00, 0x00,
+		0x03, 0xE8, 0x00, 0x10, 0x40, 0x0E, 0xAC, 0x44 } ;
+	SF_INFO		sfinfo ;
+	FILE		*file ;
+	SNDFILE		*sndfile ;
+	const char	*err ;
+
+	print_test_name (__func__, filename) ;
+
+	file = fopen (filename, "wb") ;
+	exit_if_true (file == NULL, "\n\nLine %d : fopen ('%s') failed.\n\n", __LINE__, filename) ;
+	exit_if_true (fwrite (hdr, 1, sizeof (hdr), file) != sizeof (hdr),
+			"\n\nLine %d : short write to '%s'.\n\n", __LINE__, filename) ;
+	fclose (file) ;
+
+	/* Regular file : must be rejected with the AIFF "no sound data" error. */
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL, "\n\nLine %d : sf_open ('%s') should have failed.\n\n", __LINE__, filename) ;
+
+	err = sf_strerror (NULL) ;
+	exit_if_true (err == NULL || strstr (err, "no sound data") == NULL,
+			"\n\nLine %d : sf_strerror () returned '%s', expected the 'no sound data' error.\n\n",
+			__LINE__, err ? err : "(null)") ;
+
+#if ! OS_IS_WIN32 && HAVE_UNISTD_H && HAVE_SYS_WAIT_H
+	{	int fds [2], pid, status ;
+
+		exit_if_true (pipe (fds) != 0, "\n\nLine %d : pipe () failed.\n\n", __LINE__) ;
+
+		pid = fork () ;
+		exit_if_true (pid < 0, "\n\nLine %d : fork () failed.\n\n", __LINE__) ;
+
+		if (pid == 0)
+		{	ssize_t written ;
+
+			close (fds [0]) ;
+			written = write (fds [1], hdr, sizeof (hdr)) ;
+			close (fds [1]) ;
+			_exit (written == (ssize_t) sizeof (hdr) ? 0 : 1) ;
+			} ;
+
+		close (fds [1]) ;
+		memset (&sfinfo, 0, sizeof (sfinfo)) ;
+		sndfile = sf_open_fd (fds [0], SFM_READ, &sfinfo, SF_TRUE) ;
+		exit_if_true (sndfile != NULL, "\n\nLine %d : sf_open_fd () should have failed on a stream without audio.\n\n", __LINE__) ;
+
+		err = sf_strerror (NULL) ;
+		exit_if_true (err == NULL || strstr (err, "no sound data") == NULL,
+				"\n\nLine %d : sf_strerror () on a pipe returned '%s', expected the 'no sound data' error.\n\n",
+				__LINE__, err ? err : "(null)") ;
+
+		waitpid (pid, &status, 0) ;
+		} ;
+#endif
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* aiff_no_ssnd_test */
 
 static void
 error_close_test (void)
@@ -946,6 +1021,7 @@ main (void)
 	wav_list_recover_test ("list_recover.wav") ;
 	long_filename_test () ;
 	wav_list_huge_subchunk_test ("list_huge_subchunk.wav") ;
+	aiff_no_ssnd_test ("aiff_no_ssnd.aiff") ;
 
 	unrecognised_test () ;
 
