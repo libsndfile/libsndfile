@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+* On MSVC, `ENABLE_COMPATIBLE_LIBSNDFILE_NAME` now also renames the import
+  library to `libsndfile-1.lib` (to match the DLL) and `sndfile.pc` links
+  `-llibsndfile-1`; MinGW/Cygwin keep `libsndfile.dll.a` and `-lsndfile`. Code
+  linking `sndfile.lib` by name needs to use `libsndfile-1.lib` (PR #1248)
 * `sndfile-convert` and `sndfile-metadata-set` now keep the Broadcast Extension
   chunk when the coding history is longer than the 2 kB buffer they read it
   into, with the history truncated, instead of dropping the chunk because the

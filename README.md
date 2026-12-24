@@ -164,6 +164,9 @@ You can pass additional options with `/D<parameter>=<value>` when you run
   platform, because Windows has no library naming rules. It is preferred
   because you can search library using package manager or CMake's
   `find_library` command on any platform using the same `sndfile` name.
+  With this option enabled on MSVC, the import library is renamed to
+  `libsndfile-1.lib` as well (matching the DLL) and `sndfile.pc` links
+  `-llibsndfile-1`; MinGW/Cygwin keep `libsndfile.dll.a` and `-lsndfile`.
 
 * `ENABLE_SSE2` - add compiler flag to enable SSE2 if required, `ON` by default.
 
