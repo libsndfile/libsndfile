@@ -26,9 +26,9 @@
 #include	"sfendian.h"
 #include	"common.h"
 
-static int64_t
+static uint64_t
 hash_of_str (const char * str)
-{	int64_t marker = 0 ;
+{	uint64_t marker = 0 ;
 	int k ;
 
 	for (k = 0 ; str [k] ; k++)
@@ -59,7 +59,7 @@ psf_get_chunk_iterator (SF_PRIVATE * psf, const char * marker_str)
 	psf->iterator->sndfile = (SNDFILE *) psf ;
 
 	if (marker_str)
-	{	int64_t hash ;
+	{	uint64_t hash ;
 		size_t marker_len ;
 		union
 		{	uint32_t marker ;

@@ -450,6 +450,18 @@ chunk_id_test_helper (const char *filename, int format)
 		"\n\nLine %d : chunk 'nope' was never written, but was found.\n\n", __LINE__
 		) ;
 
+	/* A long id (the API allows up to 64 bytes) must hash without
+	** signed overflow and simply find nothing. */
+	memset (&chunk_info, 0, sizeof (chunk_info)) ;
+	memset (chunk_info.id, 'A', sizeof (chunk_info.id) - 1) ;
+	chunk_info.id_size = sizeof (chunk_info.id) - 1 ;
+
+	iterator = sf_get_chunk_iterator (file, &chunk_info) ;
+	exit_if_true (
+		iterator != NULL,
+		"\n\nLine %d : long chunk id was never written, but was found.\n\n", __LINE__
+		) ;
+
 	sf_close (file) ;
 	unlink (filename) ;
 } /* chunk_id_test_helper */
