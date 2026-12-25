@@ -34,6 +34,14 @@
 
 #include	"utils.h"
 
+#if (OS_IS_WIN32 || defined __OS2__ || HAVE_PIPE == 0 || HAVE_WAITPID == 0)
+#define	HAVE_MPEG_PIPE	0
+#else
+#include <fcntl.h>
+#include <sys/wait.h>
+#define	HAVE_MPEG_PIPE	1
+#endif
+
 #define	SAMPLE_RATE			44100
 #define	DATA_LENGTH			(SAMPLE_RATE / 8)
 
@@ -486,6 +494,104 @@ mpeg_stereo_seek_test (const char * filename, int format)
 } /* mpeg_stereo_seek_test */
 
 
+static void
+mpeg_pipe_read_test (int linenum)
+{	const char * filename = "mpeg_pipe.mp3" ;
+
+	SNDFILE * file ;
+	SF_INFO sfinfo ;
+	char buffer [512] ;
+	ssize_t read_count, write_count ;
+	int fds [2], k ;
+	pid_t pid ;
+
+	print_test_name ("mpeg_pipe_read_test", filename) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+
+	/* Set up output file type. */
+	sfinfo.format = SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = SAMPLE_RATE ;
+
+	/* Generate short data and encode it. */
+	gen_windowed_sine_float (data_out.f, ARRAY_LEN (data_out.f), 1.0 * 0x7F00) ;
+
+	for (k = 0 ; k < ARRAY_LEN (data_out.s) ; k++)
+		data_out.s [k] = lrintf (data_out.f [k]) ;
+
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, linenum) ;
+	test_write_short_or_die (file, 0, data_out.s, ARRAY_LEN (data_out.s), linenum) ;
+	sf_close (file) ;
+
+	/* Decode the file again, but fed through a pipe instead of a regular
+	** file, to exercise the pipe input branch of mpeg_decoder_init ().
+	*/
+	if (pipe (fds))
+	{	printf ("\n\nLine %d : pipe() failed.\n\n", linenum) ;
+		exit (1) ;
+		} ;
+
+	pid = fork () ;
+	if (pid < 0)
+	{	printf ("\n\nLine %d : fork() failed.\n\n", linenum) ;
+		exit (1) ;
+		} ;
+
+	if (pid == 0)
+	{	int in_fd ;
+
+		/* Child : copy the encoded file into the pipe. */
+		close (fds [0]) ;
+
+		in_fd = open (filename, O_RDONLY) ;
+		if (in_fd < 0)
+			_exit (1) ;
+
+		while ((read_count = read (in_fd, buffer, sizeof (buffer))) > 0)
+		{	char * ptr = buffer ;
+
+			while (read_count > 0)
+			{	write_count = write (fds [1], ptr, read_count) ;
+				if (write_count <= 0)
+					_exit (1) ;
+				ptr += write_count ;
+				read_count -= write_count ;
+				} ;
+			} ;
+
+		close (fds [1]) ;
+		_exit (0) ;
+		} ;
+
+	close (fds [1]) ;
+
+	/* Parent : decode from the pipe. */
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+
+	file = sf_open_fd (fds [0], SFM_READ, &sfinfo, SF_FALSE) ;
+	if (file == NULL)
+	{	printf ("\n\nLine %d : sf_open_fd failed on pipe input : %s\n\n", linenum, sf_strerror (NULL)) ;
+		exit (1) ;
+		} ;
+
+	test_read_short_or_die (file, 0, data_in.s, ARRAY_LEN (data_in.s), linenum) ;
+	sf_close (file) ;
+	close (fds [0]) ;
+
+	if (waitpid (pid, &k, 0) != pid)
+	{	printf ("\n\nLine %d : waitpid() failed.\n\n", linenum) ;
+		exit (1) ;
+		} ;
+	if (k != 0)
+	{	printf ("\n\nLine %d : child exited with status %d.\n\n", linenum, k) ;
+		exit (1) ;
+		} ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* mpeg_pipe_read_test */
+
 int
 main (void)
 {
@@ -498,6 +604,9 @@ main (void)
 		mpeg_hostile_double_test () ;
 
 		mpeg_stereo_seek_test ("mpeg_seek.mp3", SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III) ;
+
+		if (HAVE_MPEG_PIPE)
+			mpeg_pipe_read_test (__LINE__) ;
 		}
 	else
 		puts ("    No MPEG tests because mpg123/lame support was not compiled in.") ;
