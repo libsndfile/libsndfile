@@ -932,6 +932,56 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+wve_truncated_header_test (void)
+{	static const unsigned char wve_data [32] =
+	{	'A', 'L', 'a', 'w', 'S', 'o', 'u', 'n',
+		'd', 'F', 'i', 'l', 'e', '*', '*', 0x00,
+		0x0F, 0x10,					/* version : 3856 */
+		0x00, 0x00, 0x00, 0x00,		/* datalength : 0 */
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+		} ;
+	const char	*filename = "truncated.wve" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+	int			k ;
+
+	print_test_name (__func__, filename) ;
+
+	/* A full 32-byte header with no audio data opens with zero frames. */
+	dump_data_to_file (filename, wve_data, sizeof (wve_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s') failed : %s\n", __LINE__, filename, sf_strerror (NULL)
+		) ;
+	exit_if_true (sfinfo.frames != 0,
+		"\n\nLine %d : frames (%lld) should be zero.\n", __LINE__, (long long) sfinfo.frames
+		) ;
+	sf_close (sndfile) ;
+
+	/* Truncated after the 16-byte signature, before the 32-byte header ends. */
+	dump_data_to_file (filename, wve_data, 20) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with a truncated header should have failed.\n",
+		__LINE__, filename
+		) ;
+
+	k = sf_error (NULL) ;
+	exit_if_true (k != SF_ERR_MALFORMED_FILE,
+		"\n\nLine %d : error (%d) should have been SF_ERR_MALFORMED_FILE (%d).\n",
+		__LINE__, k, SF_ERR_MALFORMED_FILE
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* wve_truncated_header_test */
+
 int
 main (void)
 {
@@ -954,6 +1004,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	wve_truncated_header_test () ;
 
 	return 0 ;
 } /* main */
