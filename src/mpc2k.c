@@ -160,6 +160,11 @@ mpc2k_read_header (SF_PRIVATE *psf)
 	uint32_t sample_start, loop_end, sample_frames, loop_length ;
 	uint16_t sample_rate ;
 
+	if (psf->filelength < HEADER_LENGTH)
+	{	psf_log_printf (psf, "*** File length (%D) is shorter than the MPC2K header (%d).\n", psf->filelength, HEADER_LENGTH) ;
+		return SFE_MALFORMED_FILE ;
+		} ;
+
 	psf_binheader_readf (psf, "pebb", 0, bytes, 2, sample_name, make_size_t (HEADER_NAME_LEN)) ;
 
 	if (bytes [0] != 1 || bytes [1] != 4)
