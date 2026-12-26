@@ -118,6 +118,11 @@ wve_read_header (SF_PRIVATE *psf)
 		return SFE_WVE_NOT_WVE ;
 		} ;
 
+	if (psf->filelength < PSION_DATAOFFSET)
+	{	psf_log_printf (psf, "*** File length (%D) is shorter than the WVE header (%d).\n", psf->filelength, PSION_DATAOFFSET) ;
+		return SFE_MALFORMED_FILE ;
+		} ;
+
 	psf_binheader_readf (psf, "E2", &version) ;
 
 	psf_log_printf (psf, "Psion Palmtop Alaw (.wve)\n"
