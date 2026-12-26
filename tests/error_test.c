@@ -281,6 +281,46 @@ wav_list_huge_subchunk_test (const char * filename)
 } /* wav_list_huge_subchunk_test */
 
 static void
+wav_list_trailing_bytes_test (const char * filename)
+{	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+
+	FILE		*file ;
+	const char	data [] =
+		"RIFF" "@\000\000\000"
+		"WAVE" "fmt " "\020\000\000\000" "\001\000\001\000D\254\000\000\210X\001\000\002\000\020\000"
+		"LIST" "\020\000\000\000" "INFO" "ISFT" "\002\000\000\000" "ab" "XY"
+		"data" "\004\000\000\000" "abcd" ;
+
+	print_test_name (__func__, filename) ;
+
+	if ((file = fopen (filename, "wb")) == NULL)
+	{	printf ("\n\nLine %d : fopen returned NULL.\n", __LINE__) ;
+		exit (1) ;
+		} ;
+
+	exit_if_true (fwrite (data, sizeof (data) - 1, 1, file) != 1, "\n\nLine %d : fwrite failed.\n", __LINE__) ;
+	fclose (file) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+
+	if (!sndfile)
+	{	printf ("\n\nLine %d : expected recovery from trailing bytes in LIST chunk.\n", __LINE__) ;
+		exit (1) ;
+		} ;
+
+	if (sfinfo.frames != 2)
+	{	printf ("\n\nLine %d : Should have read data chunk with 2 frames, got %ld.\n\n", __LINE__, (long)sfinfo.frames) ;
+		exit (1) ;
+		} ;
+
+	sf_close (sndfile) ;
+	unlink (filename) ;
+	puts ("ok") ;
+} /* wav_list_trailing_bytes_test */
+
+static void
 error_close_test (void)
 {	static short buffer [SHORT_BUFFER] ;
 	const char	*filename = "error_close.wav" ;
@@ -946,6 +986,7 @@ main (void)
 	wav_list_recover_test ("list_recover.wav") ;
 	long_filename_test () ;
 	wav_list_huge_subchunk_test ("list_huge_subchunk.wav") ;
+	wav_list_trailing_bytes_test ("list_trailing_bytes.wav") ;
 
 	unrecognised_test () ;
 

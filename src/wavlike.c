@@ -977,6 +977,11 @@ wavlike_subchunk_parse (SF_PRIVATE *psf, int chunk, uint32_t chunk_length)
 	while (bytesread < chunk_length)
 	{	uint32_t thisread ;
 
+		if (chunk_length - bytesread < 4)
+		{	psf_log_printf (psf, "  *** Skipping %u trailing byte(s).\n", chunk_length - bytesread) ;
+			goto cleanup_subchunk_parse ;
+			} ;
+
 		if ((thisread = psf_binheader_readf (psf, "m", &chunk)) == 0)
 			break ;
 		bytesread += thisread ;
@@ -1012,6 +1017,11 @@ wavlike_subchunk_parse (SF_PRIVATE *psf, int chunk, uint32_t chunk_length)
 					break ;
 			} ;
 
+		if (chunk_length - bytesread < 4)
+		{	psf_log_printf (psf, "  *** %M : truncated sub-chunk header.\n", chunk) ;
+			goto cleanup_subchunk_parse ;
+			} ;
+
 		switch (chunk)
 		{	case ISFT_MARKER :
 			case ICOP_MARKER :
@@ -1041,6 +1051,11 @@ wavlike_subchunk_parse (SF_PRIVATE *psf, int chunk, uint32_t chunk_length)
 
 			case labl_MARKER :
 					{	int mark_id ;
+
+						if (chunk_length - bytesread < 8)
+						{	psf_log_printf (psf, "  *** %M : truncated sub-chunk header.\n", chunk) ;
+							goto cleanup_subchunk_parse ;
+							} ;
 
 						bytesread += psf_binheader_readf (psf, "44", &chunk_size, &mark_id) ;
 						chunk_size -= 4 ;
