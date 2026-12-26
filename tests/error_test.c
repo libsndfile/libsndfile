@@ -932,6 +932,58 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+mpc2k_truncated_header_test (void)
+{	static const unsigned char mpc2k_hdr [42] =
+	{	0x01, 0x04,
+		't', 'e', 's', 't', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ',
+		100, 0, 0,
+		0, 0, 0, 0,
+		0, 0, 0, 0,
+		0, 0, 0, 0,
+		0, 0, 0, 0,
+		0, 1,
+		0x44, 0xac
+		} ;
+	const char	*filename = "truncated.mpc" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+
+	print_test_name (__func__, filename) ;
+
+	/* Full 42-byte header opens as a valid zero-frame mono 44100 Hz file. */
+	dump_data_to_file (filename, mpc2k_hdr, sizeof (mpc2k_hdr)) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s') failed : %s\n", __LINE__, filename, sf_strerror (NULL)
+		) ;
+	exit_if_true (sfinfo.channels != 1 || sfinfo.samplerate != 44100 || sfinfo.frames != 0,
+		"\n\nLine %d : unexpected SF_INFO (channels=%d samplerate=%d frames=%ld)\n",
+		__LINE__, sfinfo.channels, sfinfo.samplerate, (long) sfinfo.frames
+		) ;
+	sf_close (sndfile) ;
+
+	/* Truncated headers shorter than 42 bytes must fail to open. */
+	dump_data_to_file (filename, mpc2k_hdr, sizeof (mpc2k_hdr) - 1) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with a 41-byte header should have failed.\n", __LINE__, filename
+		) ;
+
+	dump_data_to_file (filename, mpc2k_hdr, 2) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with a 2-byte header should have failed.\n", __LINE__, filename
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* mpc2k_truncated_header_test */
+
 int
 main (void)
 {
@@ -954,6 +1006,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	mpc2k_truncated_header_test () ;
 
 	return 0 ;
 } /* main */
