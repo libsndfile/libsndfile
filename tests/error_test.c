@@ -932,6 +932,57 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+avr_truncated_header_test (void)
+{	unsigned char avr_hdr [128] ;
+	const char	*filename = "truncated.avr" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+
+	print_test_name (__func__, filename) ;
+
+	memset (avr_hdr, 0, sizeof (avr_hdr)) ;
+	memcpy (avr_hdr, "2BITtest", 8) ;
+	avr_hdr [12] = 0x00 ; avr_hdr [13] = 0x00 ;	/* mono */
+	avr_hdr [14] = 0x00 ; avr_hdr [15] = 0x10 ;	/* 16-bit */
+	avr_hdr [16] = 0xFF ; avr_hdr [17] = 0xFF ;	/* signed */
+	avr_hdr [20] = 0xFF ; avr_hdr [21] = 0xFF ;	/* no MIDI note */
+	avr_hdr [22] = 0x00 ; avr_hdr [23] = 0x00 ;	/* 44100 Hz */
+	avr_hdr [24] = 0xAC ; avr_hdr [25] = 0x44 ;
+
+	/* Full 128-byte header opens as a valid zero-frame mono 44100 Hz file. */
+	dump_data_to_file (filename, avr_hdr, sizeof (avr_hdr)) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s') failed : %s\n", __LINE__, filename, sf_strerror (NULL)
+		) ;
+	exit_if_true (sfinfo.channels != 1 || sfinfo.samplerate != 44100 || sfinfo.frames != 0,
+		"\n\nLine %d : unexpected SF_INFO (channels=%d samplerate=%d frames=%ld)\n",
+		__LINE__, sfinfo.channels, sfinfo.samplerate, (long) sfinfo.frames
+		) ;
+	sf_close (sndfile) ;
+
+	/* Truncated headers shorter than 128 bytes must fail to open. */
+	dump_data_to_file (filename, avr_hdr, sizeof (avr_hdr) - 1) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with a 127-byte header should have failed.\n", __LINE__, filename
+		) ;
+
+	dump_data_to_file (filename, avr_hdr, 26) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with a 26-byte header should have failed.\n", __LINE__, filename
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* avr_truncated_header_test */
+
 int
 main (void)
 {
@@ -954,6 +1005,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	avr_truncated_header_test () ;
 
 	return 0 ;
 } /* main */
