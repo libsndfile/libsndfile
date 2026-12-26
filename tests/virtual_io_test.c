@@ -22,6 +22,7 @@
 #include <stdlib.h>
 
 #include <fcntl.h>
+#include <inttypes.h>
 #include <math.h>
 #include <string.h>
 #include <errno.h>
@@ -34,6 +35,7 @@
 static void vio_test (const char *fname, int format) ;
 static void vio_empty_chunk_test (void) ;
 static void vio_short_read_test (const char *fname, int format) ;
+static void vio_paf24_large_seek_test (void) ;
 
 int
 main (void)
@@ -47,6 +49,7 @@ main (void)
 	/* One of the two hits the byte swapping path on any host. */
 	vio_short_read_test ("pcm16.aiff", SF_FORMAT_AIFF | SF_FORMAT_PCM_16) ;
 	vio_short_read_test ("pcm16.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_16) ;
+	vio_paf24_large_seek_test () ;
 
 	return 0 ;
 } /* main */
@@ -372,3 +375,302 @@ vio_short_read_test (const char *fname, int format)
 
 	puts ("ok") ;
 } /* vio_short_read_test */
+
+typedef struct
+{	sf_count_t offset, length, last_seek ;
+	unsigned char header [2048] ;
+} LARGE_VIO_DATA ;
+
+static sf_count_t
+large_vfget_filelen (void *user_data)
+{	LARGE_VIO_DATA *vf = (LARGE_VIO_DATA *) user_data ;
+
+	return vf->length ;
+} /* large_vfget_filelen */
+
+static sf_count_t
+large_vfseek (sf_count_t offset, int whence, void *user_data)
+{	LARGE_VIO_DATA *vf = (LARGE_VIO_DATA *) user_data ;
+	sf_count_t new_offset ;
+
+	switch (whence)
+	{	case SEEK_SET :
+			new_offset = offset ;
+			break ;
+
+		case SEEK_CUR :
+			new_offset = vf->offset + offset ;
+			break ;
+
+		case SEEK_END :
+			new_offset = vf->length + offset ;
+			break ;
+
+		default :
+			return -1 ;
+		} ;
+
+	if (new_offset < 0)
+		return -1 ;
+
+	vf->offset = new_offset ;
+	vf->last_seek = new_offset ;
+	return vf->offset ;
+} /* large_vfseek */
+
+static sf_count_t
+large_vfread (void *ptr, sf_count_t count, void *user_data)
+{	LARGE_VIO_DATA *vf = (LARGE_VIO_DATA *) user_data ;
+	unsigned char *dst = (unsigned char *) ptr ;
+	sf_count_t avail, hdr_copy ;
+
+	if (count <= 0 || vf->offset < 0 || vf->offset >= vf->length)
+		return 0 ;
+
+	avail = vf->length - vf->offset ;
+	if (count > avail)
+		count = avail ;
+
+	if (vf->offset < SIGNED_SIZEOF (vf->header))
+	{	hdr_copy = SIGNED_SIZEOF (vf->header) - vf->offset ;
+		if (hdr_copy > count)
+			hdr_copy = count ;
+		memcpy (dst, vf->header + (size_t) vf->offset, (size_t) hdr_copy) ;
+		if (count > hdr_copy)
+			memset (dst + (size_t) hdr_copy, 0, (size_t) (count - hdr_copy)) ;
+		}
+	else
+		memset (dst, 0, (size_t) count) ;
+
+	vf->offset += count ;
+	return count ;
+} /* large_vfread */
+
+static sf_count_t
+large_vftell (void *user_data)
+{	LARGE_VIO_DATA *vf = (LARGE_VIO_DATA *) user_data ;
+
+	return vf->offset ;
+} /* large_vftell */
+
+static void
+put_be32 (unsigned char *buf, unsigned int val)
+{	buf [0] = (unsigned char) ((val >> 24) & 0xff) ;
+	buf [1] = (unsigned char) ((val >> 16) & 0xff) ;
+	buf [2] = (unsigned char) ((val >> 8) & 0xff) ;
+	buf [3] = (unsigned char) (val & 0xff) ;
+} /* put_be32 */
+
+static void
+init_paf24_header (unsigned char header [2048], int channels)
+{	memset (header, 0, 2048) ;
+	memcpy (header, " paf", 4) ;
+	put_be32 (header + 4, 0) ;		/* version */
+	put_be32 (header + 8, 0) ;		/* big endian */
+	put_be32 (header + 12, 44100) ;	/* sample rate */
+	put_be32 (header + 16, 1) ;		/* PAF_PCM_24 */
+	put_be32 (header + 20, (unsigned int) channels) ;
+	put_be32 (header + 24, 0) ;		/* source */
+} /* init_paf24_header */
+
+static void
+vio_paf24_large_seek_test (void)
+{	static LARGE_VIO_DATA large_vio ;
+	static VIO_DATA rw_vio ;
+	static int ibuf [256] ;
+	static short sbuf [30] ;
+	SF_VIRTUAL_IO vio ;
+	SNDFILE *file ;
+	SF_INFO sfinfo ;
+	sf_count_t pos, count, expected_offset ;
+
+	print_test_name ("virtual i/o paf24 large seek test", "paf24") ;
+
+	memset (&vio, 0, sizeof (vio)) ;
+	vio.get_filelen = large_vfget_filelen ;
+	vio.seek = large_vfseek ;
+	vio.read = large_vfread ;
+	vio.tell = large_vftell ;
+
+	/* Multi-channel PAF24 file > 2 GiB: newblock * blocksize exceeds INT_MAX. */
+	init_paf24_header (large_vio.header, 256) ;
+	large_vio.offset = 0 ;
+	large_vio.last_seek = 0 ;
+	large_vio.length = (sf_count_t) 2048 + (sf_count_t) 262146 * (32 * 256) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = sf_open_virtual (&vio, SFM_READ, &sfinfo, &large_vio) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (256ch paf24) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+	exit_if_true (sfinfo.frames != (sf_count_t) 2621460,
+		"\n\nLine %d : expected 2621460 frames, got %" PRId64 ".\n\n", __LINE__, sfinfo.frames) ;
+
+	pos = sf_seek (file, (sf_count_t) 2621440, SEEK_SET) ;
+	expected_offset = (sf_count_t) 2048 + (sf_count_t) 262144 * (32 * 256) ;
+	exit_if_true (pos != (sf_count_t) 2621440,
+		"\n\nLine %d : sf_seek returned %" PRId64 " (expected 2621440).\n\n", __LINE__, pos) ;
+	exit_if_true (large_vio.last_seek != expected_offset,
+		"\n\nLine %d : seek byte offset %" PRId64 " != %" PRId64 ".\n\n", __LINE__, large_vio.last_seek, expected_offset) ;
+
+	count = sf_readf_int (file, ibuf, 1) ;
+	exit_if_true (count != 1, "\n\nLine %d : sf_readf_int returned %" PRId64 " (expected 1).\n\n", __LINE__, count) ;
+	sf_close (file) ;
+
+	/* Mono PAF24 file > 6.9 GiB: 10 * max_blocks exceeds INT_MAX. */
+	init_paf24_header (large_vio.header, 1) ;
+	large_vio.offset = 0 ;
+	large_vio.last_seek = 0 ;
+	large_vio.length = (sf_count_t) 2048 + (sf_count_t) 234881025 * 32 ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = sf_open_virtual (&vio, SFM_READ, &sfinfo, &large_vio) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (large mono paf24) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+	exit_if_true (sfinfo.frames != (sf_count_t) 2348810250LL,
+		"\n\nLine %d : expected 2348810250 frames, got %" PRId64 ".\n\n", __LINE__, sfinfo.frames) ;
+
+	pos = sf_seek (file, (sf_count_t) 2348810230LL, SEEK_SET) ;
+	expected_offset = (sf_count_t) 2048 + (sf_count_t) 234881023 * 32 ;
+	exit_if_true (pos != (sf_count_t) 2348810230LL,
+		"\n\nLine %d : sf_seek returned %" PRId64 " (expected 2348810230).\n\n", __LINE__, pos) ;
+	exit_if_true (large_vio.last_seek != expected_offset,
+		"\n\nLine %d : seek byte offset %" PRId64 " != %" PRId64 ".\n\n", __LINE__, large_vio.last_seek, expected_offset) ;
+
+	count = sf_read_int (file, ibuf, 10) ;
+	exit_if_true (count != 10, "\n\nLine %d : sf_read_int returned %" PRId64 " (expected 10).\n\n", __LINE__, count) ;
+	sf_close (file) ;
+
+	/* Small PAF24 file opened SFM_RDWR: out-of-range SFM_READ seek must fail. */
+	vio.get_filelen = vfget_filelen ;
+	vio.seek = vfseek ;
+	vio.read = vfread ;
+	vio.write = vfwrite ;
+	vio.tell = vftell ;
+
+	rw_vio.offset = 0 ;
+	rw_vio.length = 0 ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_PAF | SF_FORMAT_PCM_24 ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = 44100 ;
+
+	file = sf_open_virtual (&vio, SFM_WRITE, &sfinfo, &rw_vio) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (SFM_WRITE) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+	gen_short_data (sbuf, ARRAY_LEN (sbuf), 100) ;
+	count = sf_write_short (file, sbuf, ARRAY_LEN (sbuf)) ;
+	exit_if_true (count != ARRAY_LEN (sbuf), "\n\nLine %d : short write %" PRId64 ".\n\n", __LINE__, count) ;
+	sf_close (file) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	rw_vio.offset = 0 ;
+	file = sf_open_virtual (&vio, SFM_RDWR, &sfinfo, &rw_vio) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (SFM_RDWR) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+
+	pos = sf_seek (file, (sf_count_t) 1000000000, SEEK_SET | SFM_READ) ;
+	exit_if_true (pos != -1,
+		"\n\nLine %d : out-of-range SFM_READ seek returned %" PRId64 " (expected -1).\n\n", __LINE__, pos) ;
+
+	pos = sf_seek (file, 10, SEEK_SET | SFM_READ) ;
+	exit_if_true (pos != 10, "\n\nLine %d : valid SFM_READ seek returned %" PRId64 " (expected 10).\n\n", __LINE__, pos) ;
+	memset (sbuf, 0, sizeof (sbuf)) ;
+	count = sf_read_short (file, sbuf, 10) ;
+	exit_if_true (count != 10, "\n\nLine %d : sf_read_short returned %" PRId64 " (expected 10).\n\n", __LINE__, count) ;
+	check_short_data (sbuf, 10, 110, __LINE__) ;
+
+	sf_close (file) ;
+
+	/*
+	** Partial block buffered in SFM_RDWR: an out-of-range SFM_READ seek must
+	** fail without flushing the pending block (avoiding a duplicate block on
+	** close), while a valid seek into the buffered samples still succeeds.
+	*/
+	memset (&rw_vio, 0, sizeof (rw_vio)) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_PAF | SF_FORMAT_PCM_24 ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = 44100 ;
+
+	file = sf_open_virtual (&vio, SFM_RDWR, &sfinfo, &rw_vio) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (SFM_RDWR partial) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+
+	gen_short_data (sbuf, 5, 200) ;
+	count = sf_write_short (file, sbuf, 5) ;
+	exit_if_true (count != 5, "\n\nLine %d : short partial write %" PRId64 ".\n\n", __LINE__, count) ;
+	exit_if_true (rw_vio.length != 2048,
+		"\n\nLine %d : unexpected length %" PRId64 " after partial write (expected 2048).\n\n", __LINE__, rw_vio.length) ;
+
+	pos = sf_seek (file, (sf_count_t) 1000000000, SEEK_SET | SFM_READ) ;
+	exit_if_true (pos != -1,
+		"\n\nLine %d : out-of-range SFM_READ seek returned %" PRId64 " (expected -1).\n\n", __LINE__, pos) ;
+	exit_if_true (rw_vio.length != 2048,
+		"\n\nLine %d : rejected seek flushed partial block (length %" PRId64 " != 2048).\n\n", __LINE__, rw_vio.length) ;
+
+	sf_close (file) ;
+	exit_if_true (rw_vio.length != 2048 + 32,
+		"\n\nLine %d : final length %" PRId64 " != 2080 after closing partial block.\n\n", __LINE__, rw_vio.length) ;
+
+	/* Valid SFM_READ seek into newly written partial-block samples succeeds. */
+	memset (&rw_vio, 0, sizeof (rw_vio)) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_PAF | SF_FORMAT_PCM_24 ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = 44100 ;
+
+	file = sf_open_virtual (&vio, SFM_RDWR, &sfinfo, &rw_vio) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (SFM_RDWR buffered) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+
+	gen_short_data (sbuf, 5, 200) ;
+	count = sf_write_short (file, sbuf, 5) ;
+	exit_if_true (count != 5, "\n\nLine %d : short partial write %" PRId64 ".\n\n", __LINE__, count) ;
+
+	pos = sf_seek (file, 6, SEEK_SET | SFM_READ) ;
+	exit_if_true (pos != -1,
+		"\n\nLine %d : seek past buffered partial block returned %" PRId64 " (expected -1).\n\n", __LINE__, pos) ;
+	exit_if_true (rw_vio.length != 2048,
+		"\n\nLine %d : rejected seek past buffered block flushed (length %" PRId64 " != 2048).\n\n", __LINE__, rw_vio.length) ;
+
+	pos = sf_seek (file, 2, SEEK_SET | SFM_READ) ;
+	exit_if_true (pos != 2,
+		"\n\nLine %d : valid SFM_READ seek into buffered block returned %" PRId64 " (expected 2).\n\n", __LINE__, pos) ;
+	sf_close (file) ;
+
+	/* 15 samples (1 full + 5 partial): verify no duplicate flush and accurate readback. */
+	memset (&rw_vio, 0, sizeof (rw_vio)) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_PAF | SF_FORMAT_PCM_24 ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = 44100 ;
+
+	file = sf_open_virtual (&vio, SFM_RDWR, &sfinfo, &rw_vio) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (SFM_RDWR 15) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+
+	gen_short_data (sbuf, 15, 200) ;
+	count = sf_write_short (file, sbuf, 15) ;
+	exit_if_true (count != 15, "\n\nLine %d : short write %" PRId64 ".\n\n", __LINE__, count) ;
+	exit_if_true (rw_vio.length != 2048 + 32,
+		"\n\nLine %d : unexpected length %" PRId64 " after 15-sample write (expected 2080).\n\n", __LINE__, rw_vio.length) ;
+
+	pos = sf_seek (file, 1000, SEEK_SET | SFM_READ) ;
+	exit_if_true (pos != -1,
+		"\n\nLine %d : out-of-range SFM_READ seek returned %" PRId64 " (expected -1).\n\n", __LINE__, pos) ;
+	exit_if_true (rw_vio.length != 2048 + 32,
+		"\n\nLine %d : rejected seek flushed partial block (length %" PRId64 " != 2080).\n\n", __LINE__, rw_vio.length) ;
+
+	sf_close (file) ;
+	exit_if_true (rw_vio.length != 2048 + 64,
+		"\n\nLine %d : final length %" PRId64 " != 2112 after closing 15 samples.\n\n", __LINE__, rw_vio.length) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	rw_vio.offset = 0 ;
+	file = sf_open_virtual (&vio, SFM_READ, &sfinfo, &rw_vio) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (SFM_READ 15) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+
+	pos = sf_seek (file, 0, SEEK_SET | SFM_READ) ;
+	exit_if_true (pos != 0, "\n\nLine %d : SFM_READ seek returned %" PRId64 " (expected 0).\n\n", __LINE__, pos) ;
+	memset (sbuf, 0, sizeof (sbuf)) ;
+	count = sf_read_short (file, sbuf, 15) ;
+	exit_if_true (count != 15, "\n\nLine %d : sf_read_short returned %" PRId64 " (expected 15).\n\n", __LINE__, count) ;
+	check_short_data (sbuf, 15, 200, __LINE__) ;
+	sf_close (file) ;
+
+	puts ("ok") ;
+} /* vio_paf24_large_seek_test */
