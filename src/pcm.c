@@ -422,12 +422,42 @@ bes2f_array (const short *src, int count, float *dest, float normfact)
 		} ;
 } /* bes2f_array */
 
+#if CPU_IS_X86_64 && defined (USE_SSE2) && !defined (_MSC_VER) && __has_builtin (__builtin_cpu_supports)
+#define USE_SSSE3_LET2F
+
+__attribute__ ((target ("ssse3")))
+static int
+let2f_array_ssse3 (const tribyte *src, int count, float *dest, float normfact)
+{	/* Insert a zero low byte so each sign bit lands at bit 31, as in psf_get_le24. */
+	const __m128i mask = _mm_setr_epi8 (-1, 0, 1, 2, -1, 3, 4, 5, -1, 6, 7, 8, -1, 9, 10, 11) ;
+	const __m128 scale = _mm_set1_ps (normfact) ;
+	int i ;
+
+	/* Four samples consume 12 bytes, but a 16-byte load needs six samples left. */
+	for (i = 0 ; count - i >= 6 ; i += 4)
+	{	__m128i bytes, words ;
+
+		memcpy (&bytes, src + i, sizeof (bytes)) ;
+		words = _mm_shuffle_epi8 (bytes, mask) ;
+		_mm_storeu_ps (dest + i, _mm_mul_ps (_mm_cvtepi32_ps (words), scale)) ;
+		} ;
+
+	return i ;
+} /* let2f_array_ssse3 */
+#endif
+
 static inline void
 let2f_array (const tribyte *src, int count, float *dest, float normfact)
-{	int value ;
+{	int i = 0 ;
 
-	for (int i = 0 ; i < count ; i++)
-	{	value = psf_get_le24 (src [i].bytes, 0) ;
+#ifdef USE_SSSE3_LET2F
+	/* Avoid the extra call for small reads. */
+	if (count >= 64 && __builtin_cpu_supports ("ssse3"))
+		i = let2f_array_ssse3 (src, count, dest, normfact) ;
+#endif
+
+	for ( ; i < count ; i++)
+	{	int value = psf_get_le24 (src [i].bytes, 0) ;
 		dest [i] = ((float) value) * normfact ;
 		} ;
 } /* let2f_array */
