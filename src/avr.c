@@ -108,6 +108,11 @@ static int
 avr_read_header (SF_PRIVATE *psf)
 {	AVR_HEADER	hdr ;
 
+	if (psf->filelength < AVR_HDR_SIZE)
+	{	psf_log_printf (psf, "*** File length (%D) is shorter than the AVR header (%d).\n", psf->filelength, AVR_HDR_SIZE) ;
+		return SFE_MALFORMED_FILE ;
+		} ;
+
 	memset (&hdr, 0, sizeof (hdr)) ;
 
 	psf_binheader_readf (psf, "pmb", 0, &hdr.marker, &hdr.name, sizeof (hdr.name)) ;
