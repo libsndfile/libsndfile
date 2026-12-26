@@ -59,9 +59,9 @@ typedef	struct
 } PAF_FMT ;
 
 typedef struct
-{	int				max_blocks, channels, blocksize ;
-	int				read_block, write_block, read_count, write_count ;
-	sf_count_t		sample_count ;
+{	sf_count_t		max_blocks, read_block, write_block, sample_count ;
+	int				channels, blocksize ;
+	int				read_count, write_count ;
 	int				*samples ;
 	int				*block ;
 	int				data [] ; /* ISO C99 struct flexible array. */
@@ -411,7 +411,8 @@ paf24_init (SF_PRIVATE *psf)
 static sf_count_t
 paf24_seek (SF_PRIVATE *psf, int mode, sf_count_t offset)
 {	PAF24_PRIVATE	*ppaf24 ;
-	int				newblock, newsample ;
+	sf_count_t		newblock, max_sample ;
+	int				newsample ;
 
 	if (psf->codec_data == NULL)
 	{	psf->error = SFE_INTERNAL ;
@@ -420,11 +421,34 @@ paf24_seek (SF_PRIVATE *psf, int mode, sf_count_t offset)
 
 	ppaf24 = (PAF24_PRIVATE*) psf->codec_data ;
 
-	if (mode == SFM_READ && ppaf24->write_count > 0)
-		paf24_write_block (psf, ppaf24) ;
+	if (offset < 0)
+	{	psf->error = SFE_BAD_SEEK ;
+		return PSF_SEEK_ERROR ;
+		} ;
+
+	max_sample = ppaf24->sample_count ;
+	if (ppaf24->write_count > 0 && (mode == SFM_READ || psf->last_op == SFM_WRITE))
+	{	sf_count_t pending = ppaf24->write_block * PAF24_SAMPLES_PER_BLOCK + ppaf24->write_count ;
+
+		if (pending > max_sample)
+			max_sample = pending ;
+		} ;
+
+	if (offset > max_sample)
+	{	psf->error = SFE_BAD_SEEK ;
+		return PSF_SEEK_ERROR ;
+		} ;
 
 	newblock	= offset / PAF24_SAMPLES_PER_BLOCK ;
-	newsample	= offset % PAF24_SAMPLES_PER_BLOCK ;
+	newsample	= (int) (offset % PAF24_SAMPLES_PER_BLOCK) ;
+
+	if (newblock > (SF_COUNT_MAX - psf->dataoffset) / ppaf24->blocksize)
+	{	psf->error = SFE_BAD_SEEK ;
+		return PSF_SEEK_ERROR ;
+		} ;
+
+	if (mode == SFM_READ && ppaf24->write_count > 0)
+		paf24_write_block (psf, ppaf24) ;
 
 	switch (mode)
 	{	case SFM_READ :
@@ -438,11 +462,6 @@ paf24_seek (SF_PRIVATE *psf, int mode, sf_count_t offset)
 				break ;
 
 		case SFM_WRITE :
-				if (offset > ppaf24->sample_count)
-				{	psf->error = SFE_BAD_SEEK ;
-					return PSF_SEEK_ERROR ;
-					} ;
-
 				if (psf->last_op == SFM_WRITE && ppaf24->write_count)
 					paf24_write_block (psf, ppaf24) ;
 
