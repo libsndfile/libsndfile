@@ -223,6 +223,12 @@ ima_reader_init (SF_PRIVATE *psf, int blockalign, int samplesperblock)
 	switch (SF_CONTAINER (psf->sf.format))
 	{	case SF_FORMAT_WAV :
 		case SF_FORMAT_W64 :
+				if (pima->blocksize < 4 * pima->channels || pima->blocksize % (4 * pima->channels) != 0)
+				{	psf_log_printf (psf, "*** Error : blocksize (%d) must be a positive multiple of %d.\n",
+						pima->blocksize, 4 * pima->channels) ;
+					return SFE_MALFORMED_FILE ;
+					} ;
+
 				count = 2 * (pima->blocksize - 4 * pima->channels) / pima->channels + 1 ;
 
 				if (pima->samplesperblock != count)

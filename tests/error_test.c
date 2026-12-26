@@ -932,6 +932,54 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+ima_adpcm_bad_blocksize_test (void)
+{	/* Minimal WAVE_FORMAT_IMA_ADPCM file whose blockalign (5) is not a
+	** multiple of 4 * channels (4), with matching samplesperblock (3).
+	** wavlike_ima_decode_block() consumes 4 * channels bytes per loop
+	** iteration and reads past blocksize if blockalign is unaligned.
+	*/
+	static const unsigned char wav_data [58] =
+	{	'R', 'I', 'F', 'F', 50, 0, 0, 0, 'W', 'A', 'V', 'E',
+		'f', 'm', 't', ' ', 20, 0, 0, 0,
+		0x11, 0x00,				/* wFormatTag = WAVE_FORMAT_IMA_ADPCM */
+		0x01, 0x00,				/* wChannels = 1 */
+		0x40, 0x1F, 0x00, 0x00,	/* dwSamplesPerSec = 8000 */
+		0x15, 0x34, 0x00, 0x00,	/* dwAvgBytesPerSec = 13333 */
+		0x05, 0x00,				/* wBlockAlign = 5 (not a multiple of 4) */
+		0x04, 0x00,				/* wBitsPerSample = 4 */
+		0x02, 0x00,				/* cbSize = 2 */
+		0x03, 0x00,				/* wSamplesPerBlock = 3 */
+		'd', 'a', 't', 'a', 10, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+		} ;
+	const char	*filename = "ima_bad_blocksize.wav" ;
+	SNDFILE		*sndfile ;
+	SF_INFO		sfinfo ;
+	int			k ;
+
+	print_test_name (__func__, filename) ;
+
+	dump_data_to_file (filename, wav_data, sizeof (wav_data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with unaligned IMA ADPCM blockalign should have failed.\n",
+		__LINE__, filename
+		) ;
+
+	k = sf_error (NULL) ;
+	exit_if_true (k != SF_ERR_MALFORMED_FILE,
+		"\n\nLine %d : error (%d) should have been SF_ERR_MALFORMED_FILE (%d).\n",
+		__LINE__, k, SF_ERR_MALFORMED_FILE
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* ima_adpcm_bad_blocksize_test */
+
 int
 main (void)
 {
@@ -954,6 +1002,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	ima_adpcm_bad_blocksize_test () ;
 
 	return 0 ;
 } /* main */
