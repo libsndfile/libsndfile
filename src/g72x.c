@@ -191,7 +191,11 @@ psf_g72x_decode_block (SF_PRIVATE *psf, G72x_PRIVATE *pg72x)
 		} ;
 
 	if ((k = psf_fread (pg72x->block, 1, pg72x->bytesperblock, psf)) != pg72x->bytesperblock)
-		psf_log_printf (psf, "*** Warning : short read (%d != %d).\n", k, pg72x->bytesperblock) ;
+	{	psf_log_printf (psf, "*** Warning : short read (%d != %d).\n", k, pg72x->bytesperblock) ;
+		if (k < 0)
+			k = 0 ;
+		memset (pg72x->block + k, 0, pg72x->bytesperblock - k) ;
+		} ;
 
 	pg72x->blocksize = k ;
 	g72x_decode_block (pg72x->private, pg72x->block, pg72x->samples) ;
