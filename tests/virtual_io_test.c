@@ -34,6 +34,7 @@
 static void vio_test (const char *fname, int format) ;
 static void vio_empty_chunk_test (void) ;
 static void vio_short_read_test (const char *fname, int format) ;
+static void vio_mpeg_id3_padding_test (void) ;
 
 int
 main (void)
@@ -47,6 +48,9 @@ main (void)
 	/* One of the two hits the byte swapping path on any host. */
 	vio_short_read_test ("pcm16.aiff", SF_FORMAT_AIFF | SF_FORMAT_PCM_16) ;
 	vio_short_read_test ("pcm16.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_16) ;
+
+	if (HAVE_MPEG)
+		vio_mpeg_id3_padding_test () ;
 
 	return 0 ;
 } /* main */
@@ -372,3 +376,66 @@ vio_short_read_test (const char *fname, int format)
 
 	puts ("ok") ;
 } /* vio_short_read_test */
+
+static void
+vio_mpeg_id3_padding_test (void)
+{	static VIO_DATA vio_data ;
+	static unsigned char mp3 [4096] ;
+	static const unsigned char id3_header [20] =
+	{	'I', 'D', '3', 3, 0, 0, 0, 0, 0, 10,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } ;
+	SF_VIRTUAL_IO vio ;
+	SNDFILE * file ;
+	SF_INFO sfinfo ;
+	short data [256] ;
+	sf_count_t mp3_len ;
+	const int gaps [] = { 1, 600 } ;
+	int gap_index ;
+
+	vio.get_filelen = vfget_filelen ;
+	vio.seek = vfseek ;
+	vio.read = vfread ;
+	vio.write = vfwrite ;
+	vio.tell = vftell ;
+
+	vio_data.offset = 0 ;
+	vio_data.length = 0 ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = 44100 ;
+
+	file = sf_open_virtual (&vio, SFM_WRITE, &sfinfo, &vio_data) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (SFM_WRITE) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+	gen_short_data (data, ARRAY_LEN (data), 0) ;
+	sf_write_short (file, data, ARRAY_LEN (data)) ;
+	sf_close (file) ;
+
+	exit_if_true (vio_data.length <= 0 || vio_data.length > (sf_count_t) sizeof (mp3),
+		"\n\nLine %d : unexpected MP3 length %d\n\n", __LINE__, (int) vio_data.length) ;
+	mp3_len = vio_data.length ;
+	memcpy (mp3, vio_data.data, (size_t) mp3_len) ;
+
+	for (gap_index = 0 ; gap_index < (int) ARRAY_LEN (gaps) ; gap_index++)
+	{	int gap = gaps [gap_index] ;
+		sf_count_t total = (sf_count_t) sizeof (id3_header) + gap + mp3_len ;
+
+		print_test_name ("virtual i/o MPEG ID3 padding test", "gap") ;
+		exit_if_true (total > (sf_count_t) sizeof (vio_data.data), "\n\nLine %d : buffer too small\n\n", __LINE__) ;
+		memset (vio_data.data, 0, sizeof (id3_header) + gap) ;
+		memcpy (vio_data.data, id3_header, sizeof (id3_header)) ;
+		memcpy (vio_data.data + sizeof (id3_header) + gap, mp3, (size_t) mp3_len) ;
+		vio_data.offset = 0 ;
+		vio_data.length = total ;
+
+		memset (&sfinfo, 0, sizeof (sfinfo)) ;
+		file = sf_open_virtual (&vio, SFM_READ, &sfinfo, &vio_data) ;
+		exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (SFM_READ) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+		exit_if_true (sfinfo.format != (SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III),
+			"\n\nLine %d : format 0x%x\n\n", __LINE__, sfinfo.format) ;
+		exit_if_true (sfinfo.samplerate != 44100 || sfinfo.channels != 1,
+			"\n\nLine %d : rate %d channels %d\n\n", __LINE__, sfinfo.samplerate, sfinfo.channels) ;
+		sf_close (file) ;
+		puts ("ok") ;
+		} ;
+} /* vio_mpeg_id3_padding_test */
