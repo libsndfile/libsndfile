@@ -932,6 +932,70 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+g72x_short_read_test (void)
+{	const char		*trunc_file = "g72x_short_trunc.au" ;
+	const char		*padded_file = "g72x_short_padded.au" ;
+	unsigned char	data [24 + 120] ;
+	short			trunc_samples [240], padded_samples [240] ;
+	SNDFILE			*sndfile ;
+	SF_INFO			sfinfo ;
+	sf_count_t		count ;
+	int				k ;
+
+	print_test_name (__func__, trunc_file) ;
+
+	/* Minimal AU header: 24-byte header, G721_32 (encoding 23), 8000 Hz, mono. */
+	memset (data, 0, sizeof (data)) ;
+	data [0] = '.' ; data [1] = 's' ; data [2] = 'n' ; data [3] = 'd' ;
+	data [7] = 24 ;
+	data [11] = 120 ;
+	data [15] = 23 ;
+	data [18] = 0x1f ; data [19] = 0x40 ;
+	data [23] = 1 ;
+
+	/* Fill the first 60-byte G721_32 block with non-zero bytes; leave block 2 zeroed. */
+	memset (data + 24, 0x55, 60) ;
+	dump_data_to_file (padded_file, data, sizeof (data)) ;
+
+	/* Write the same header with block 2 truncated to 1 byte (61 bytes of data). */
+	data [11] = 61 ;
+	dump_data_to_file (trunc_file, data, 24 + 61) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (padded_file, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s') failed : %s\n", __LINE__, padded_file, sf_strerror (NULL)
+		) ;
+	count = sf_read_short (sndfile, padded_samples, ARRAY_LEN (padded_samples)) ;
+	sf_close (sndfile) ;
+	exit_if_true (count != ARRAY_LEN (padded_samples),
+		"\n\nLine %d : sf_read_short ('%s') returned %lld.\n", __LINE__, padded_file, (long long) count
+		) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (trunc_file, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s') failed : %s\n", __LINE__, trunc_file, sf_strerror (NULL)
+		) ;
+	count = sf_read_short (sndfile, trunc_samples, ARRAY_LEN (trunc_samples)) ;
+	sf_close (sndfile) ;
+	exit_if_true (count != ARRAY_LEN (trunc_samples),
+		"\n\nLine %d : sf_read_short ('%s') returned %lld.\n", __LINE__, trunc_file, (long long) count
+		) ;
+
+	for (k = 0 ; k < ARRAY_LEN (trunc_samples) ; k++)
+		exit_if_true (trunc_samples [k] != padded_samples [k],
+			"\n\nLine %d : sample %d mismatch (%d != %d); stale bytes decoded on short read.\n",
+			__LINE__, k, trunc_samples [k], padded_samples [k]
+			) ;
+
+	unlink (trunc_file) ;
+	unlink (padded_file) ;
+
+	puts ("ok") ;
+} /* g72x_short_read_test */
+
 int
 main (void)
 {
@@ -954,6 +1018,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	g72x_short_read_test () ;
 
 	return 0 ;
 } /* main */
