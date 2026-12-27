@@ -862,11 +862,15 @@ alac_pakt_read_decode (SF_PRIVATE * psf, uint32_t UNUSED (pakt_offset))
 
 		value = 0 ;
 		do
-		{	byte = pakt_data [bcount + count] ;
+		{	if (bcount + count >= pakt_size)
+			{	psf_log_printf (psf, "*** Error : truncated 'pakt' chunk at offset %" PRIu32 ".\n", bcount) ;
+				goto FreeExit ;
+				} ;
+			byte = pakt_data [bcount + count] ;
 			value = (value << 7) + (byte & 0x7F) ;
 
 			count ++ ;
-			if (count > 5 || bcount + count > pakt_size)
+			if (count > 5)
 			{	printf ("%s %d : Ooops! count %" PRIi32 "    bcount %" PRIu32 "\n", __func__, __LINE__, count, bcount) ;
 				value = 0 ;
 				break ;
