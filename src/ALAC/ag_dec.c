@@ -285,7 +285,13 @@ int32_t dyn_decomp (AGParamRecPtr params, BitBuffer * bitstream, int32_t * pc, i
 
 	in = bitstream->cur ;
 	startPos = bitstream->bitIndex ;
-	maxPos = bitstream->byteSize * 8 ;
+	RequireAction (bitstream->end > in, return kALAC_ParamError ;) ;
+	{
+		uint64_t availBytes = (uint64_t) (bitstream->end - in) ;
+		RequireAction (availBytes <= (UINT32_MAX / 8u), return kALAC_ParamError ;) ;
+		maxPos = (uint32_t) (availBytes * 8u) ;
+	}
+	RequireAction (bitstream->bitIndex < maxPos, return kALAC_ParamError ;) ;
 	bitPos = startPos ;
 
 	mb = params->mb0 ;
