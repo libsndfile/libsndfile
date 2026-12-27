@@ -101,8 +101,9 @@ typedef struct
 	enum nms_enc_type type ;
 
 	int shortsperblock ;
-	int	blocks_total ;
-	int block_curr, sample_curr ;
+	sf_count_t blocks_total ;
+	sf_count_t block_curr ;
+	int sample_curr ;
 
 	unsigned short block [NMS_BLOCK_SHORTS_32] ;
 	short samples [NMS_SAMPLES_PER_BLOCK] ;
@@ -699,9 +700,26 @@ nms_adpcm_encode_block (SF_PRIVATE *psf, NMS_ADPCM_PRIVATE *pnms, int16_t sample
 
 static int
 psf_nms_adpcm_decode_block (SF_PRIVATE *psf, NMS_ADPCM_PRIVATE *pnms)
-{	int k ;
+{	sf_count_t blockbytes, remaining ;
+	int to_read, k ;
 
-	if ((k = (int) psf_fread (pnms->block, sizeof (short), pnms->shortsperblock, psf)) != pnms->shortsperblock)
+	to_read = pnms->shortsperblock ;
+	if (psf->datalength != SF_COUNT_MAX)
+	{	blockbytes = (sf_count_t) pnms->shortsperblock * SIGNED_SIZEOF (short) ;
+		remaining = psf->datalength - pnms->block_curr * blockbytes ;
+		if (remaining <= 0)
+			return 0 ;
+		if (remaining < blockbytes)
+			to_read = (int) (remaining / SIGNED_SIZEOF (short)) ;
+		if (to_read == 0)
+			return 0 ;
+		} ;
+
+	k = (int) psf_fread (pnms->block, sizeof (short), to_read, psf) ;
+	if (k <= 0)
+		return 0 ;
+
+	if (k != pnms->shortsperblock)
 	{	psf_log_printf (psf, "*** Warning : short read (%d != %d).\n", k, pnms->shortsperblock) ;
 		memset (pnms->block + k, 0, (pnms->shortsperblock - k) * sizeof (short)) ;
 		} ;
@@ -712,7 +730,7 @@ psf_nms_adpcm_decode_block (SF_PRIVATE *psf, NMS_ADPCM_PRIVATE *pnms)
 	nms_adpcm_decode_block (psf, pnms, pnms->block, pnms->samples) ;
 
 	return 1 ;
-} /* nms_adpcm_decode_block */
+} /* psf_nms_adpcm_decode_block */
 
 static int
 nms_adpcm_read_block (SF_PRIVATE *psf, NMS_ADPCM_PRIVATE *pnms, short *ptr, int len)
@@ -724,13 +742,11 @@ nms_adpcm_read_block (SF_PRIVATE *psf, NMS_ADPCM_PRIVATE *pnms, short *ptr, int 
 			pnms->sample_curr = 0 ;
 			} ;
 
-		if (pnms->block_curr > pnms->blocks_total)
-		{	memset (&(ptr [indx]), 0, (len - indx) * sizeof (short)) ;
+		if (pnms->block_curr >= pnms->blocks_total)
 			return indx ;
-			} ;
 
-		if (pnms->sample_curr == 0)
-			psf_nms_adpcm_decode_block (psf, pnms) ;
+		if (pnms->sample_curr == 0 && psf_nms_adpcm_decode_block (psf, pnms) == 0)
+			return indx ;
 
 		count = NMS_SAMPLES_PER_BLOCK - pnms->sample_curr ;
 		if (len - indx < count)
@@ -757,7 +773,7 @@ nms_adpcm_read_s (SF_PRIVATE *psf, short *ptr, sf_count_t len)
 	while (len > 0)
 	{	readcount = (len > 0x10000000) ? 0x10000000 : (int) len ;
 
-		count = nms_adpcm_read_block (psf, pnms, ptr, readcount) ;
+		count = nms_adpcm_read_block (psf, pnms, ptr + total, readcount) ;
 
 		total += count ;
 		len -= count ;
@@ -787,7 +803,7 @@ nms_adpcm_read_i (SF_PRIVATE *psf, int *ptr, sf_count_t len)
 	{	readcount = (len >= bufferlen) ? bufferlen : (int) len ;
 		count = nms_adpcm_read_block (psf, pnms, sptr, readcount) ;
 
-		for (k = 0 ; k < readcount ; k++)
+		for (k = 0 ; k < count ; k++)
 			ptr [total + k] = arith_shift_left (sptr [k], 16) ;
 
 		total += count ;
@@ -819,7 +835,7 @@ nms_adpcm_read_f (SF_PRIVATE *psf, float *ptr, sf_count_t len)
 	while (len > 0)
 	{	readcount = (len >= bufferlen) ? bufferlen : (int) len ;
 		count = nms_adpcm_read_block (psf, pnms, sptr, readcount) ;
-		for (k = 0 ; k < readcount ; k++)
+		for (k = 0 ; k < count ; k++)
 			ptr [total + k] = normfact * sptr [k] ;
 
 		total += count ;
@@ -851,7 +867,7 @@ nms_adpcm_read_d (SF_PRIVATE *psf, double *ptr, sf_count_t len)
 	while (len > 0)
 	{	readcount = (len >= bufferlen) ? bufferlen : (int) len ;
 		count = nms_adpcm_read_block (psf, pnms, sptr, readcount) ;
-		for (k = 0 ; k < readcount ; k++)
+		for (k = 0 ; k < count ; k++)
 			ptr [total + k] = normfact * (double) (sptr [k]) ;
 
 		total += count ;
@@ -918,7 +934,7 @@ nms_adpcm_write_s (SF_PRIVATE *psf, const short *ptr, sf_count_t len)
 	while (len > 0)
 	{	writecount = (len > 0x10000000) ? 0x10000000 : (int) len ;
 
-		count = nms_adpcm_write_block (psf, pnms, ptr, writecount) ;
+		count = nms_adpcm_write_block (psf, pnms, ptr + total, writecount) ;
 
 		total += count ;
 		len -= count ;
@@ -1024,11 +1040,15 @@ nms_adpcm_write_d (SF_PRIVATE *psf, const double *ptr, sf_count_t len)
 int
 nms_adpcm_init (SF_PRIVATE *psf)
 {	NMS_ADPCM_PRIVATE	*pnms ;
+	sf_count_t			blockbytes ;
 
 	if (psf->codec_data != NULL)
 	{	psf_log_printf (psf, "*** psf->codec_data is not NULL.\n") ;
 		return SFE_INTERNAL ;
 		} ;
+
+	if (psf->file.mode == SFM_RDWR)
+		return SFE_BAD_MODE_RW ;
 
 	psf->sf.seekable = SF_FALSE ;
 
@@ -1061,36 +1081,59 @@ nms_adpcm_init (SF_PRIVATE *psf)
 	} ;
 	nms_adpcm_codec_init (&pnms->state, pnms->type) ;
 
-	psf->filelength = psf_get_filelen (psf) ;
-	if (psf->filelength < psf->dataoffset)
-		psf->filelength = psf->dataoffset ;
-
-	psf->datalength = psf->filelength - psf->dataoffset ;
-	if (psf->dataend > 0)
-		psf->datalength -= psf->filelength - psf->dataend ;
-
 	if (psf->file.mode == SFM_READ)
-	{	psf->read_short		= nms_adpcm_read_s ;
+	{	if (! psf->is_pipe)
+			psf->filelength = psf_get_filelen (psf) ;
+		if (psf->filelength < psf->dataoffset)
+			psf->filelength = psf->dataoffset ;
+
+		if (psf->filelength == SF_COUNT_MAX && psf->dataend == 0)
+			psf->datalength = SF_COUNT_MAX ;
+		else
+		{	psf->datalength = psf->filelength - psf->dataoffset ;
+			if (psf->dataend > 0 && psf->dataend < psf->filelength)
+			{	if (psf->dataend > psf->dataoffset)
+					psf->datalength = psf->dataend - psf->dataoffset ;
+				else
+					psf->datalength = 0 ;
+				} ;
+			} ;
+
+		psf->read_short		= nms_adpcm_read_s ;
 		psf->read_int		= nms_adpcm_read_i ;
 		psf->read_float		= nms_adpcm_read_f ;
 		psf->read_double	= nms_adpcm_read_d ;
+
+		blockbytes = (sf_count_t) pnms->shortsperblock * SIGNED_SIZEOF (short) ;
+
+		if (psf->datalength == SF_COUNT_MAX)
+		{	pnms->blocks_total = SF_COUNT_MAX ;
+			psf->sf.frames = SF_COUNT_MAX ;
+			}
+		else
+		{	if (psf->datalength % blockbytes)
+			{	psf_log_printf (psf, "*** Odd psf->datalength (%D) should be a multiple of %D\n",
+								psf->datalength, blockbytes) ;
+				pnms->blocks_total = (psf->datalength / blockbytes) + 1 ;
+				}
+			else
+				pnms->blocks_total = psf->datalength / blockbytes ;
+
+			if (pnms->blocks_total > SF_COUNT_MAX / NMS_SAMPLES_PER_BLOCK)
+				psf->sf.frames = SF_COUNT_MAX ;
+			else
+				psf->sf.frames = pnms->blocks_total * NMS_SAMPLES_PER_BLOCK ;
+			} ;
 		}
 	else if (psf->file.mode == SFM_WRITE)
-	{	psf->write_short	= nms_adpcm_write_s ;
+	{	psf->datalength		= 0 ;
+		psf->sf.frames		= 0 ;
+		psf->write_short	= nms_adpcm_write_s ;
 		psf->write_int		= nms_adpcm_write_i ;
 		psf->write_float	= nms_adpcm_write_f ;
 		psf->write_double	= nms_adpcm_write_d ;
 		} ;
 
-	if (psf->datalength % (pnms->shortsperblock * sizeof (short)))
-	{	psf_log_printf (psf, "*** Odd psf->datalength (%D) should be a multiple of %d\n",
-						psf->datalength, pnms->shortsperblock * sizeof (short)) ;
-		pnms->blocks_total = (psf->datalength / (pnms->shortsperblock * sizeof (short))) + 1 ;
-		}
-	else
-		pnms->blocks_total = psf->datalength / (pnms->shortsperblock * sizeof (short)) ;
-
-	psf->sf.frames		= (sf_count_t) pnms->blocks_total * NMS_SAMPLES_PER_BLOCK ;
 	psf->codec_close	= nms_adpcm_close ;
 	psf->seek			= nms_adpcm_seek ;
 
@@ -1101,6 +1144,8 @@ static int
 nms_adpcm_close (SF_PRIVATE *psf)
 {	NMS_ADPCM_PRIVATE *pnms ;
 
+	if (psf->codec_data == NULL)
+		return 0 ;
 	pnms = (NMS_ADPCM_PRIVATE*) psf->codec_data ;
 
 	/*
@@ -1123,6 +1168,11 @@ nms_adpcm_close (SF_PRIVATE *psf)
 static sf_count_t
 nms_adpcm_seek (SF_PRIVATE *psf, int mode, sf_count_t offset)
 {	NMS_ADPCM_PRIVATE *pnms ;
+
+	if (psf->codec_data == NULL)
+	{	psf->error = SFE_INTERNAL ;
+		return PSF_SEEK_ERROR ;
+		} ;
 
 	pnms = (NMS_ADPCM_PRIVATE *) psf->codec_data ;
 
