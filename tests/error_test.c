@@ -932,6 +932,72 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+xi_bad_sample_count_test (void)
+{	/* Minimal XI header (298 bytes) with valid magic and 0x1A marker.
+	** Bytes 296..297 hold the signed 16-bit sample_count (little-endian).
+	*/
+	const char		*filename = "xi_bad_sample_count.xi" ;
+	unsigned char	data [298] ;
+	SNDFILE			*sndfile ;
+	SF_INFO			sfinfo ;
+
+	print_test_name (__func__, filename) ;
+
+	memset (data, 0, sizeof (data)) ;
+	memcpy (data, "Extended Instrument: ", 21) ;
+	data [43] = 0x1A ;
+
+	/* Truncated sample table: sample_count = 1, but the 40-byte sample header is missing. */
+	data [296] = 0x01 ;
+	data [297] = 0x00 ;
+	dump_data_to_file (filename, data, sizeof (data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with truncated sample header should have failed.\n",
+		__LINE__, filename
+		) ;
+	exit_if_true (strstr (sf_strerror (NULL), "Error in XI file. Bad header.") == NULL,
+		"\n\nLine %d : unexpected error string '%s'.\n", __LINE__, sf_strerror (NULL)
+		) ;
+
+	/* Zero sample_count must fail as a bad XI header, not fall through to validate_sfinfo(). */
+	data [296] = 0x00 ;
+	data [297] = 0x00 ;
+	dump_data_to_file (filename, data, sizeof (data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with zero sample_count should have failed.\n",
+		__LINE__, filename
+		) ;
+	exit_if_true (strstr (sf_strerror (NULL), "Error in XI file. Bad header.") == NULL,
+		"\n\nLine %d : unexpected error string '%s'.\n", __LINE__, sf_strerror (NULL)
+		) ;
+
+	/* Negative sample_count (-1) must fail as a bad XI header. */
+	data [296] = 0xFF ;
+	data [297] = 0xFF ;
+	dump_data_to_file (filename, data, sizeof (data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with negative sample_count should have failed.\n",
+		__LINE__, filename
+		) ;
+	exit_if_true (strstr (sf_strerror (NULL), "Error in XI file. Bad header.") == NULL,
+		"\n\nLine %d : unexpected error string '%s'.\n", __LINE__, sf_strerror (NULL)
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* xi_bad_sample_count_test */
+
 int
 main (void)
 {
@@ -954,6 +1020,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	xi_bad_sample_count_test () ;
 
 	return 0 ;
 } /* main */
