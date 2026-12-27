@@ -932,6 +932,32 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+alac_truncated_pakt_test (void)
+{	const char		*filename = "truncated_pakt.caf" ;
+	unsigned char	data [sizeof (alac_short_kuki)] ;
+	SNDFILE			*sndfile ;
+	SF_INFO			sfinfo ;
+
+	print_test_name (__func__, filename) ;
+
+	memcpy (data, alac_short_kuki, sizeof (data)) ;
+	/* Set the continuation bit on the final byte of the 25-byte 'pakt' chunk. */
+	data [88] = 0x81 ;
+
+	dump_data_to_file (filename, data, sizeof (data)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with a truncated 'pakt' varint should have failed.\n", __LINE__, filename
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* alac_truncated_pakt_test */
+
 int
 main (void)
 {
@@ -954,6 +980,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	alac_truncated_pakt_test () ;
 
 	return 0 ;
 } /* main */
