@@ -29,7 +29,9 @@
 #include "sfendian.h"
 #include "common.h"
 
-#define	MAX_XI_SAMPLES	16
+#define	MAX_XI_SAMPLES			16
+#define	XI_HEADER_LEN			298
+#define	XI_SAMPLE_HEADER_LEN	40
 
 /*------------------------------------------------------------------------------
 ** Private static functions and tyepdefs.
@@ -385,9 +387,15 @@ xi_read_header (SF_PRIVATE *psf)
 	psf_binheader_readf (psf, "e2j2", &fade_out, 2 + 20, &sample_count) ;
 	psf_log_printf (psf, "Fade out  : %d\n", fade_out) ;
 
-	/* XI file can contain up to 16 samples. */
+	/* XI file must contain between 1 and 16 samples. */
+	if (sample_count <= 0)
+		return SFE_XI_BAD_HEADER ;
+
 	if (sample_count > MAX_XI_SAMPLES)
 		return SFE_XI_EXCESS_SAMPLES ;
+
+	if (psf->filelength < XI_HEADER_LEN + (sf_count_t) sample_count * XI_SAMPLE_HEADER_LEN)
+		return SFE_XI_BAD_HEADER ;
 
 	if (psf->instrument == NULL && (psf->instrument = psf_instrument_alloc ()) == NULL)
 		return SFE_MALLOC_FAILED ;
