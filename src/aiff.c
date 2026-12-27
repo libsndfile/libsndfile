@@ -623,16 +623,21 @@ aiff_read_header (SF_PRIVATE *psf, COMM_CHUNK *comm_fmt)
 
 			case COMT_MARKER :
 				{	uint16_t count, id, len ;
-					uint32_t timestamp, bytes ;
+					uint32_t timestamp ;
+					sf_count_t bytes ;
 
 					if (chunk_size == 0)
 						break ;
 					bytes = chunk_size ;
+					if (bytes < 2)
+						return SFE_MALFORMED_FILE ;
 					bytes -= psf_binheader_readf (psf, "E2", &count) ;
 					psf_log_printf (psf, " %M : %d\n  count  : %d\n", marker, chunk_size, count) ;
 
 					for (k = 0 ; k < count ; k++)
-					{	bytes -= psf_binheader_readf (psf, "E422", &timestamp, &id, &len) ;
+					{	if (bytes < 8)
+							return SFE_MALFORMED_FILE ;
+						bytes -= psf_binheader_readf (psf, "E422", &timestamp, &id, &len) ;
 						psf_log_printf (psf, "   time   : 0x%x\n   marker : %x\n   length : %d\n", timestamp, id, len) ;
 
 						if (len + 1 > SIGNED_SIZEOF (ubuf.scbuf))
@@ -640,6 +645,8 @@ aiff_read_header (SF_PRIVATE *psf, COMM_CHUNK *comm_fmt)
 							return SFE_INTERNAL ;
 							} ;
 
+						if (bytes < len)
+							return SFE_MALFORMED_FILE ;
 						cptr = ubuf.cbuf ;
 						bytes -= psf_binheader_readf (psf, "b", cptr, len) ;
 						cptr [len] = 0 ;
@@ -647,7 +654,7 @@ aiff_read_header (SF_PRIVATE *psf, COMM_CHUNK *comm_fmt)
 						} ;
 
 					if (bytes > 0)
-						psf_binheader_readf (psf, "j", bytes) ;
+						psf_binheader_readf (psf, "j", (size_t) bytes) ;
 					} ;
 					break ;
 
