@@ -31,6 +31,7 @@
 #include	<stdio.h>
 #include	<stdlib.h>
 #include	<string.h>
+#include	<limits.h>
 #include	<math.h>
 
 #include	"sndfile.h"
@@ -38,11 +39,13 @@
 #include	"common.h"
 
 typedef struct
-{	int		bit_width, dwm_maxsize, max_delta, span ;
-	int		samplecount ;
-	int		bit_count, bits, last_delta_width, last_sample ;
+{	int			bit_width, dwm_maxsize, max_delta, span ;
+	sf_count_t	samplecount ;
+	sf_count_t	bytes_read ;
+	int			bit_count, last_delta_width, last_sample ;
+	uint32_t	bits ;
 	struct
-	{	int				index, end ;
+	{	int				index, end, eof ;
 		unsigned char	buffer [256] ;
 	} b ;
 } DWVW_PRIVATE ;
@@ -84,7 +87,7 @@ dwvw_init (SF_PRIVATE *psf, int bitwidth)
 		return SFE_INTERNAL ;
 		} ;
 
-	if (bitwidth > 24)
+	if (bitwidth < 8 || bitwidth > 24)
 		return SFE_DWVW_BAD_BITWIDTH ;
 
 	if (psf->file.mode == SFM_RDWR)
@@ -161,8 +164,11 @@ dwvw_seek	(SF_PRIVATE *psf, int UNUSED (mode), sf_count_t offset)
 
 	pdwvw = (DWVW_PRIVATE*) psf->codec_data ;
 
-	if (offset == 0)
-	{	psf_fseek (psf, psf->dataoffset, SEEK_SET) ;
+	if (psf->file.mode == SFM_READ && offset == 0)
+	{	if (psf_fseek (psf, psf->dataoffset, SEEK_SET) < 0)
+		{	psf->error = SFE_SEEK_FAILED ;
+			return PSF_SEEK_ERROR ;
+			} ;
 		dwvw_read_reset (pdwvw) ;
 		return 0 ;
 		} ;
@@ -173,11 +179,28 @@ dwvw_seek	(SF_PRIVATE *psf, int UNUSED (mode), sf_count_t offset)
 
 static int
 dwvw_byterate	(SF_PRIVATE *psf)
-{
-	if (psf->file.mode == SFM_READ && psf->sf.frames > 0)
-		return (psf->datalength * psf->sf.samplerate) / psf->sf.frames ;
+{	sf_count_t q, r, byterate ;
 
-	return -1 ;
+	if (psf->file.mode != SFM_READ
+			|| psf->datalength <= 0 || psf->datalength == SF_COUNT_MAX
+			|| psf->sf.frames <= 0 || psf->sf.frames == SF_COUNT_MAX
+			|| psf->sf.samplerate <= 0)
+		return -1 ;
+
+	/* Split datalength = q * frames + r to avoid overflowing datalength * samplerate. */
+	q = psf->datalength / psf->sf.frames ;
+	r = psf->datalength % psf->sf.frames ;
+
+	if (q > INT_MAX / psf->sf.samplerate)
+		return -1 ;
+
+	byterate = q * psf->sf.samplerate ;
+	if (r <= SF_COUNT_MAX / psf->sf.samplerate)
+		byterate += (r * psf->sf.samplerate) / psf->sf.frames ;
+	else
+		byterate += (sf_count_t) (((double) r * (double) psf->sf.samplerate) / (double) psf->sf.frames) ;
+
+	return byterate <= INT_MAX ? (int) byterate : -1 ;
 } /* dwvw_byterate */
 
 /*==============================================================================
@@ -225,7 +248,7 @@ dwvw_read_i (SF_PRIVATE *psf, int *ptr, sf_count_t len)
 	while (len > 0)
 	{	readcount = (len > 0x10000000) ? 0x10000000 : (int) len ;
 
-		count = dwvw_decode_data (psf, pdwvw, ptr, readcount) ;
+		count = dwvw_decode_data (psf, pdwvw, ptr + total, readcount) ;
 
 		total += count ;
 		len -= count ;
@@ -304,36 +327,55 @@ dwvw_read_d (SF_PRIVATE *psf, double *ptr, sf_count_t len)
 static int
 dwvw_decode_data (SF_PRIVATE *psf, DWVW_PRIVATE *pdwvw, int *ptr, int len)
 {	int	count ;
-	int delta_width_modifier, delta_width, delta_negative, delta, sample ;
+	int delta_width_modifier, delta_width, next_delta_width ;
+	int delta_negative, delta, sample, sign, extra ;
 
 	/* Restore state from last decode call. */
 	delta_width = pdwvw->last_delta_width ;
 	sample = pdwvw->last_sample ;
 
 	for (count = 0 ; count < len ; count++)
-	{	/* If bit_count parameter is zero get the delta_width_modifier. */
+	{	/* If bit_count parameter is negative get the delta_width_modifier. */
 		delta_width_modifier = dwvw_decode_load_bits (psf, pdwvw, -1) ;
 
 		/* Check for end of input bit stream. Break loop if end. */
-		if (delta_width_modifier < 0 || (pdwvw->b.end == 0 && count == 0))
+		if (delta_width_modifier < 0)
 			break ;
 
-		if (delta_width_modifier && dwvw_decode_load_bits (psf, pdwvw, 1))
-			delta_width_modifier = - delta_width_modifier ;
+		if (delta_width_modifier)
+		{	sign = dwvw_decode_load_bits (psf, pdwvw, 1) ;
+			if (sign < 0)
+				break ;
+			if (sign)
+				delta_width_modifier = - delta_width_modifier ;
+			} ;
 
 		/* Calculate the current word width. */
-		delta_width = (delta_width + delta_width_modifier + pdwvw->bit_width) % pdwvw->bit_width ;
+		next_delta_width = (delta_width + delta_width_modifier + pdwvw->bit_width) % pdwvw->bit_width ;
 
 		/* Load the delta. */
 		delta = 0 ;
-		if (delta_width)
-		{	delta = dwvw_decode_load_bits (psf, pdwvw, delta_width - 1) | (1 << (delta_width - 1)) ;
+		if (next_delta_width)
+		{	delta = dwvw_decode_load_bits (psf, pdwvw, next_delta_width - 1) ;
+			if (delta < 0)
+				break ;
+			delta |= 1 << (next_delta_width - 1) ;
+
 			delta_negative = dwvw_decode_load_bits (psf, pdwvw, 1) ;
+			if (delta_negative < 0)
+				break ;
+
 			if (delta == pdwvw->max_delta - 1)
-				delta += dwvw_decode_load_bits (psf, pdwvw, 1) ;
+			{	extra = dwvw_decode_load_bits (psf, pdwvw, 1) ;
+				if (extra < 0)
+					break ;
+				delta += extra ;
+				} ;
 			if (delta_negative)
 				delta = -delta ;
 			} ;
+
+		delta_width = next_delta_width ;
 
 		/* Calculate the sample */
 		sample += delta ;
@@ -345,9 +387,6 @@ dwvw_decode_data (SF_PRIVATE *psf, DWVW_PRIVATE *pdwvw, int *ptr, int len)
 
 		/* Store the sample justifying to the most significant bit. */
 		ptr [count] = arith_shift_left (sample, 32 - pdwvw->bit_width) ;
-
-		if (pdwvw->b.end == 0 && pdwvw->bit_count == 0)
-			break ;
 		} ;
 
 	pdwvw->last_delta_width = delta_width ;
@@ -360,54 +399,71 @@ dwvw_decode_data (SF_PRIVATE *psf, DWVW_PRIVATE *pdwvw, int *ptr, int len)
 
 static int
 dwvw_decode_load_bits (SF_PRIVATE *psf, DWVW_PRIVATE *pdwvw, int bit_count)
-{	int output = 0, get_dwm = SF_FALSE ;
+{	int output = 0 ;
 
 	/*
 	**	Depending on the value of parameter bit_count, either get the
-	**	required number of bits (ie bit_count > 0) or the
+	**	required number of bits (ie bit_count >= 0) or the
 	**	delta_width_modifier (otherwise).
 	*/
 
+	if (pdwvw->b.eof)
+		return -1 ;
+
+	if (bit_count == 0)
+		return 0 ;
+
 	if (bit_count < 0)
-	{	get_dwm = SF_TRUE ;
-		/* modify bit_count to ensure we have enough bits for finding dwm. */
-		bit_count = pdwvw->dwm_maxsize ;
-		} ;
+	{	int bit ;
 
-	/* Load bits in bit reseviour. */
-	while (pdwvw->bit_count < bit_count)
-	{	if (pdwvw->b.index >= pdwvw->b.end)
-		{	pdwvw->b.end = (int) psf_fread (pdwvw->b.buffer, 1, sizeof (pdwvw->b.buffer), psf) ;
-			pdwvw->b.index = 0 ;
+		for (output = 0 ; output < pdwvw->dwm_maxsize ; output++)
+		{	bit = dwvw_decode_load_bits (psf, pdwvw, 1) ;
+			if (bit < 0)
+				return -1 ;
+			if (bit)
+				break ;
 			} ;
 
-		/* Check for end of input stream. */
-		if (bit_count < 8 && pdwvw->b.end == 0)
-			return -1 ;
-
-		pdwvw->bits = arith_shift_left (pdwvw->bits, 8) ;
-
-		if (pdwvw->b.index < pdwvw->b.end)
-		{	pdwvw->bits |= pdwvw->b.buffer [pdwvw->b.index] ;
-			pdwvw->b.index ++ ;
-			} ;
-		pdwvw->bit_count += 8 ;
-		} ;
-
-	/* If asked to get bits do so. */
-	if (! get_dwm)
-	{	output = (pdwvw->bits >> (pdwvw->bit_count - bit_count)) & ((1 << bit_count) - 1) ;
-		pdwvw->bit_count -= bit_count ;
 		return output ;
 		} ;
 
-	/* Otherwise must have been asked to get delta_width_modifier. */
-	while (output < (pdwvw->dwm_maxsize))
-	{	pdwvw->bit_count -= 1 ;
-		if (pdwvw->bits & (1 << pdwvw->bit_count))
-			break ;
-		output += 1 ;
+	/* Load bits into bit reservoir. */
+	while (pdwvw->bit_count < bit_count)
+	{	if (pdwvw->b.index >= pdwvw->b.end)
+		{	sf_count_t to_read = SIGNED_SIZEOF (pdwvw->b.buffer) ;
+
+			if (psf->datalength != SF_COUNT_MAX)
+			{	sf_count_t remaining = psf->datalength - pdwvw->bytes_read ;
+
+				if (remaining <= 0)
+				{	pdwvw->b.end = 0 ;
+					pdwvw->b.index = 0 ;
+					pdwvw->b.eof = 1 ;
+					pdwvw->bit_count = 0 ;
+					return -1 ;
+					} ;
+				if (remaining < to_read)
+					to_read = remaining ;
+				} ;
+
+			pdwvw->b.end = (int) psf_fread (pdwvw->b.buffer, 1, to_read, psf) ;
+			pdwvw->b.index = 0 ;
+			if (pdwvw->b.end <= 0)
+			{	pdwvw->b.end = 0 ;
+				pdwvw->b.eof = 1 ;
+				pdwvw->bit_count = 0 ;
+				return -1 ;
+				} ;
+			pdwvw->bytes_read += pdwvw->b.end ;
+			} ;
+
+		pdwvw->bits = (pdwvw->bits << 8) | pdwvw->b.buffer [pdwvw->b.index] ;
+		pdwvw->b.index ++ ;
+		pdwvw->bit_count += 8 ;
 		} ;
+
+	output = (int) ((pdwvw->bits >> (pdwvw->bit_count - bit_count)) & (((uint32_t) 1 << bit_count) - 1)) ;
+	pdwvw->bit_count -= bit_count ;
 
 	return output ;
 } /* dwvw_decode_load_bits */
@@ -426,17 +482,17 @@ dwvw_read_reset (DWVW_PRIVATE *pdwvw)
 
 static void
 dwvw_encode_store_bits (SF_PRIVATE *psf, DWVW_PRIVATE *pdwvw, int data, int new_bits)
-{	int 	byte ;
+{	unsigned int byte ;
 
 	/* Shift the bits into the reservoir. */
-	pdwvw->bits = arith_shift_left (pdwvw->bits, new_bits) | (data & (arith_shift_left (1, new_bits) - 1)) ;
+	pdwvw->bits = (pdwvw->bits << new_bits) | ((uint32_t) data & (((uint32_t) 1 << new_bits) - 1)) ;
 	pdwvw->bit_count += new_bits ;
 
 	/* Transfer bit to buffer. */
 	while (pdwvw->bit_count >= 8)
-	{	byte = pdwvw->bits >> (pdwvw->bit_count - 	8) ;
+	{	byte = pdwvw->bits >> (pdwvw->bit_count - 8) ;
 		pdwvw->bit_count -= 8 ;
-		pdwvw->b.buffer [pdwvw->b.index] = byte & 0xFF ;
+		pdwvw->b.buffer [pdwvw->b.index] = (unsigned char) (byte & 0xFF) ;
 		pdwvw->b.index ++ ;
 		} ;
 
@@ -596,7 +652,7 @@ dwvw_write_i (SF_PRIVATE *psf, const int *ptr, sf_count_t len)
 	while (len > 0)
 	{	writecount = (len > 0x10000000) ? 0x10000000 : (int) len ;
 
-		count = dwvw_encode_data (psf, pdwvw, ptr, writecount) ;
+		count = dwvw_encode_data (psf, pdwvw, ptr + total, writecount) ;
 
 		total += count ;
 		len -= count ;
