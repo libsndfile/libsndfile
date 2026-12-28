@@ -360,6 +360,11 @@ sf_open	(const char *path, int mode, SF_INFO *sfinfo)
 	/* Ultimate sanity check. */
 	assert (sizeof (sf_count_t) == 8) ;
 
+	if (path == NULL || sfinfo == NULL)
+	{	sf_errno = SFE_BAD_OPEN_FORMAT ;
+		return NULL ;
+		} ;
+
 	if ((psf = psf_allocate ()) == NULL)
 	{	sf_errno = SFE_MALLOC_FAILED ;
 		return	NULL ;
@@ -441,6 +446,14 @@ SNDFILE*
 sf_open_fd	(int fd, int mode, SF_INFO *sfinfo, int close_desc)
 {	SF_PRIVATE 	*psf ;
 
+	if (sfinfo == NULL)
+	{	sf_errno = SFE_BAD_OPEN_FORMAT ;
+		if (close_desc)
+			close (fd) ;
+
+		return NULL ;
+		} ;
+
 	if ((SF_CONTAINER (sfinfo->format)) == SF_FORMAT_SD2)
 	{	sf_errno = SFE_SD2_FD_DISALLOWED ;
 		if (close_desc)
@@ -474,6 +487,12 @@ sf_open_virtual	(SF_VIRTUAL_IO *sfvirtual, int mode, SF_INFO *sfinfo, void *user
 {	SF_PRIVATE 	*psf ;
 
 	/* Make sure we have a valid set of virtual pointers. */
+	if (sfvirtual == NULL || sfinfo == NULL)
+	{	sf_errno = SFE_BAD_VIRTUAL_IO ;
+		snprintf (sf_parselog, sizeof (sf_parselog), "NULL SF_VIRTUAL_IO or SF_INFO struct.\n") ;
+		return NULL ;
+		} ;
+
 	if (sfvirtual->get_filelen == NULL)
 	{	sf_errno = SFE_BAD_VIRTUAL_IO ;
 		snprintf (sf_parselog, sizeof (sf_parselog), "Bad vio_get_filelen in SF_VIRTUAL_IO struct.\n") ;
@@ -653,6 +672,9 @@ sf_error_str (SNDFILE *sndfile, char *str, size_t maxlen)
 int
 sf_format_check	(const SF_INFO *info)
 {	int	subformat, endian ;
+
+	if (info == NULL)
+		return SF_FALSE ;
 
 	subformat = SF_CODEC (info->format) ;
 	endian = SF_ENDIAN (info->format) ;
@@ -1001,6 +1023,18 @@ sf_command	(SNDFILE *sndfile, int command, void *data, int datasize)
 	double quality ;
 	double latency ;
 	int old_value ;
+
+	/*
+	** A negative datasize is never valid. Several commands pass it to
+	** snprintf () or convert it to size_t for memcpy () / malloc (),
+	** where it would become a huge length and overflow the caller's
+	** buffer, so reject it before dispatching anywhere.
+	*/
+	if (datasize < 0)
+	{	if (psf)
+			psf->error = SFE_BAD_COMMAND_PARAM ;
+		return (sf_errno = SFE_BAD_COMMAND_PARAM) ;
+		} ;
 
 	/* This set of commands do not need the sndfile parameter. */
 	switch (command)
@@ -1417,6 +1451,17 @@ sf_command	(SNDFILE *sndfile, int command, void *data, int datasize)
 				return SF_FALSE ;
 				} ;
 
+			/*
+			** loop_count indexes the fixed size loops array in the
+			** header writers, which also multiply it into the chunk
+			** size. Reject counts that cannot be represented.
+			*/
+			if (((SF_INSTRUMENT *) data)->loop_count < 0 ||
+					((SF_INSTRUMENT *) data)->loop_count > (int) ARRAY_LEN (((SF_INSTRUMENT *) data)->loops))
+			{	psf->error = SFE_BAD_COMMAND_PARAM ;
+				return SF_FALSE ;
+				} ;
+
 			if (psf->instrument == NULL && (psf->instrument = psf_instrument_alloc ()) == NULL)
 			{	psf->error = SFE_MALLOC_FAILED ;
 				return SF_FALSE ;
@@ -1505,6 +1550,20 @@ sf_command	(SNDFILE *sndfile, int command, void *data, int datasize)
 /*------------------------------------------------------------------------------
 */
 
+/*
+** Add offset to a frame position without signed overflow. Returns
+** SF_FALSE when the result cannot be represented in an sf_count_t.
+*/
+static int
+seek_add_offset (sf_count_t base, sf_count_t offset, sf_count_t *result)
+{	if ((offset > 0 && base > SF_COUNT_MAX - offset) ||
+			(offset < 0 && base < (-SF_COUNT_MAX - 1) - offset))
+		return SF_FALSE ;
+
+	*result = base + offset ;
+	return SF_TRUE ;
+} /* seek_add_offset */
+
 sf_count_t
 sf_seek	(SNDFILE *sndfile, sf_count_t offset, int whence)
 {	SF_PRIVATE 	*psf ;
@@ -1547,9 +1606,13 @@ sf_seek	(SNDFILE *sndfile, sf_count_t offset, int whence)
 						return psf->write_current ;
 					} ;
 				if (psf->file.mode == SFM_READ)
-					seek_from_start = psf->read_current + offset ;
+				{	if (! seek_add_offset (psf->read_current, offset, &seek_from_start))
+						psf->error = SFE_BAD_SEEK ;
+					}
 				else if (psf->file.mode == SFM_WRITE || psf->file.mode == SFM_RDWR)
-					seek_from_start = psf->write_current + offset ;
+				{	if (! seek_add_offset (psf->write_current, offset, &seek_from_start))
+						psf->error = SFE_BAD_SEEK ;
+					}
 				else
 					psf->error = SFE_AMBIGUOUS_SEEK ;
 				break ;
@@ -1557,20 +1620,23 @@ sf_seek	(SNDFILE *sndfile, sf_count_t offset, int whence)
 		case SEEK_CUR | SFM_READ :
 				if (offset == 0)
 					return psf->read_current ;
-				seek_from_start = psf->read_current + offset ;
+				if (! seek_add_offset (psf->read_current, offset, &seek_from_start))
+					psf->error = SFE_BAD_SEEK ;
 				break ;
 
 		case SEEK_CUR | SFM_WRITE :
 				if (offset == 0)
 					return psf->write_current ;
-				seek_from_start = psf->write_current + offset ;
+				if (! seek_add_offset (psf->write_current, offset, &seek_from_start))
+					psf->error = SFE_BAD_SEEK ;
 				break ;
 
 		/* The SEEK_END */
 		case SEEK_END :
 		case SEEK_END | SFM_READ :
 		case SEEK_END | SFM_WRITE :
-				seek_from_start = psf->sf.frames + offset ;
+				if (! seek_add_offset (psf->sf.frames, offset, &seek_from_start))
+					psf->error = SFE_BAD_SEEK ;
 				break ;
 
 		default :
