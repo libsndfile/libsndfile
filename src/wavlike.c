@@ -951,6 +951,84 @@ wavlike_write_cart_chunk (SF_PRIVATE *psf)
 	return 0 ;
 } /* wavlike_write_cart_chunk */
 
+/* 2026-12-28: Read bounded INFO values independently of the header cache.
+** The string table already limits the number of stored values to SF_MAX_STRINGS.
+*/
+#define WAV_INFO_MAX_SIZE (1024 * 1024)
+
+static int
+wavlike_read_info (SF_PRIVATE *psf, int marker, uint32_t size, char *buffer, unsigned int buffer_size)
+{	char *text = buffer ;
+	uint32_t padded = size + (size & 1) ;
+	int type, error = 0 ;
+	int full = psf->strings.data [SF_MAX_STRINGS - 1].type != 0 ;
+
+	switch (marker)
+	{	case ISFT_MARKER : type = SF_STR_SOFTWARE ; break ;
+		case ICOP_MARKER : type = SF_STR_COPYRIGHT ; break ;
+		case INAM_MARKER : type = SF_STR_TITLE ; break ;
+		case IART_MARKER : type = SF_STR_ARTIST ; break ;
+		case ICMT_MARKER : type = SF_STR_COMMENT ; break ;
+		case ICRD_MARKER : type = SF_STR_DATE ; break ;
+		case IGNR_MARKER : type = SF_STR_GENRE ; break ;
+		case IPRD_MARKER : type = SF_STR_ALBUM ; break ;
+		case ITRK_MARKER : type = SF_STR_TRACKNUMBER ; break ;
+		default : type = 0 ; break ;
+		} ;
+
+	/* Read forward from the end of the cached header. Caching the payload
+	** would tie the next marker to the unrelated header allocation limit.
+	*/
+	if (psf->header.indx != psf->header.end)
+		return SFE_INTERNAL ;
+	psf->header.indx = psf->header.end = 0 ;
+
+	/* An update can rewrite the tail on close. Do not admit newly supported
+	** long strings to a writer that cannot reliably serialize them. */
+	if (psf->file.mode == SFM_RDWR && (padded >= buffer_size || full))
+		return SFE_RDWR_BAD_HEADER ;
+
+	/* psf_store_string clears a duplicate before checking for a free
+	** slot. Keep the last accepted value when the table is full. Skip
+	** oversized values so we can still read later fields and audio. */
+	if (full || padded > WAV_INFO_MAX_SIZE || (type == 0 && padded >= buffer_size))
+	{	psf_log_printf (psf, "    %M : skipping %u bytes\n", marker, size) ;
+		if (! psf->is_pipe)
+		{	sf_count_t pos = psf_ftell (psf) ;
+			if (pos < 0 || pos > SF_COUNT_MAX - padded || psf_fseek (psf, padded, SEEK_CUR) != pos + padded)
+				return SFE_SEEK_FAILED ;
+			return 0 ;
+			} ;
+		while (padded)
+		{	uint32_t n = SF_MIN (padded, buffer_size) ;
+			if (psf_fread (buffer, 1, n, psf) != n)
+				return SFE_BAD_FILE_READ ;
+			padded -= n ;
+			} ;
+		return 0 ;
+		} ;
+
+	if (padded >= buffer_size && (text = malloc (padded + 1)) == NULL)
+		return SFE_MALLOC_FAILED ;
+
+	if (padded && psf_fread (text, 1, padded, psf) != padded)
+		error = SFE_BAD_FILE_READ ;
+	else
+	{	text [size] = 0 ;
+		if (padded < buffer_size)
+			psf_log_printf (psf, "    %M : %s\n", marker, text) ;
+		else
+			psf_log_printf (psf, "    %M : %u bytes\n", marker, size) ;
+		/* Update mode ignores empty strings except for software. */
+		if (type && (psf->file.mode != SFM_RDWR || type == SF_STR_SOFTWARE || text [0]))
+			error = psf_store_string (psf, type, text) ;
+		} ;
+
+	if (text != buffer)
+		free (text) ;
+	return error ;
+} /* wavlike_read_info */
+
 int
 wavlike_subchunk_parse (SF_PRIVATE *psf, int chunk, uint32_t chunk_length)
 {	sf_count_t	current_pos ;
@@ -1027,16 +1105,22 @@ wavlike_subchunk_parse (SF_PRIVATE *psf, int chunk, uint32_t chunk_length)
 			case ISRC_MARKER :
 			case IAUT_MARKER :
 			case ITRK_MARKER :
-					bytesread += psf_binheader_readf (psf, "4", &chunk_size) ;
-					chunk_size += (chunk_size & 1) ;
-					if (chunk_size >= SIGNED_SIZEOF (buffer) || bytesread + chunk_size > chunk_length)
+				{	int error ;
+
+					if (bytesread > chunk_length || chunk_length - bytesread < 4 ||
+							psf_binheader_readf (psf, "4", &chunk_size) != 4)
+						return SFE_BAD_FILE_READ ;
+					bytesread += 4 ;
+					/* Check the declared size and its pad before rounding. */
+					if ((uint64_t) bytesread + chunk_size + (chunk_size & 1) > chunk_length)
 					{	psf_log_printf (psf, "  *** %M : %u (too big)\n", chunk, chunk_size) ;
 						goto cleanup_subchunk_parse ;
 						} ;
 
-					bytesread += psf_binheader_readf (psf, "b", buffer, chunk_size) ;
-					buffer [chunk_size] = 0 ;
-					psf_log_printf (psf, "    %M : %s\n", chunk, buffer) ;
+					if ((error = wavlike_read_info (psf, chunk, chunk_size, buffer, sizeof (buffer))) != 0)
+						return error ;
+					bytesread += chunk_size + (chunk_size & 1) ;
+					} ;
 					break ;
 
 			case labl_MARKER :
@@ -1096,36 +1180,6 @@ wavlike_subchunk_parse (SF_PRIVATE *psf, int chunk, uint32_t chunk_length)
 						psf_log_printf (psf, "    %M : %u\n", chunk, chunk_size) ;
 						bytesread += psf_binheader_readf (psf, "j", chunk_size) ;
 						} ;
-					break ;
-			} ;
-
-		switch (chunk)
-		{	case ISFT_MARKER :
-					psf_store_string (psf, SF_STR_SOFTWARE, buffer) ;
-					break ;
-			case ICOP_MARKER :
-					psf_store_string (psf, SF_STR_COPYRIGHT, buffer) ;
-					break ;
-			case INAM_MARKER :
-					psf_store_string (psf, SF_STR_TITLE, buffer) ;
-					break ;
-			case IART_MARKER :
-					psf_store_string (psf, SF_STR_ARTIST, buffer) ;
-					break ;
-			case ICMT_MARKER :
-					psf_store_string (psf, SF_STR_COMMENT, buffer) ;
-					break ;
-			case ICRD_MARKER :
-					psf_store_string (psf, SF_STR_DATE, buffer) ;
-					break ;
-			case IGNR_MARKER :
-					psf_store_string (psf, SF_STR_GENRE, buffer) ;
-					break ;
-			case IPRD_MARKER :
-					psf_store_string (psf, SF_STR_ALBUM, buffer) ;
-					break ;
-			case ITRK_MARKER :
-					psf_store_string (psf, SF_STR_TRACKNUMBER, buffer) ;
 					break ;
 			} ;
 		} ;

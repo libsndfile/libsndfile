@@ -45,6 +45,7 @@
 
 static void	chunk_test (const char *filename, int format) ;
 static void wav_subchunk_test (unsigned int chunk_size) ;
+static void wav_long_info_test (const char *filename) ;
 static void	large_free_test (const char *filename, int format, unsigned int chunk_size) ;
 
 int
@@ -72,6 +73,7 @@ main (int argc, char *argv [])
 
 		for (k = 100 ; k < 10000 ; k *= 4)
 			wav_subchunk_test (k) ;
+		wav_long_info_test ("long_info.wav") ;
 
 		test_count++ ;
 		} ;
@@ -543,6 +545,44 @@ wav_subchunk_test (unsigned int chunk_size)
 	unlink (filename) ;
 	puts ("ok") ;
 } /* wav_subchunk_test */
+
+/* 2026-12-28: A long INFO value must not hide the next tag or the audio. */
+static void
+wav_long_info_test (const char *filename)
+{	SF_INFO info = { 0 } ;
+	SNDFILE *file ;
+	char text [4097] ;
+	const char *title, *artist ;
+	short data [] = { -32768, -1, 0, 42, 32767 }, decoded [ARRAY_LEN (data)] ;
+	unsigned int k ;
+
+	print_test_name (__func__, filename) ;
+	info.samplerate = 44100 ;
+	info.channels = 1 ;
+	info.format = SF_FORMAT_WAV | SF_FORMAT_PCM_16 ;
+	for (k = 0 ; k < sizeof (text) - 1 ; k++)
+		text [k] = 'A' + k % 26 ;
+	text [k] = 0 ;
+
+	file = test_open_file_or_die (filename, SFM_WRITE, &info, SF_TRUE, __LINE__) ;
+	exit_if_true (sf_set_string (file, SF_STR_TITLE, text) || sf_set_string (file, SF_STR_ARTIST, "artist"),
+			"\nLine %d : Long INFO setup failed.\n", __LINE__) ;
+	test_write_short_or_die (file, 0, data, ARRAY_LEN (data), __LINE__) ;
+	exit_if_true (sf_close (file), "\nLine %d : Write close failed.\n", __LINE__) ;
+
+	file = test_open_file_or_die (filename, SFM_READ, &info, SF_TRUE, __LINE__) ;
+	title = sf_get_string (file, SF_STR_TITLE) ;
+	artist = sf_get_string (file, SF_STR_ARTIST) ;
+	exit_if_true (! title || strcmp (title, text) || ! artist || strcmp (artist, "artist"),
+			"\nLine %d : Long INFO value or following artist lost.\n", __LINE__) ;
+	test_read_short_or_die (file, 0, decoded, ARRAY_LEN (decoded), __LINE__) ;
+	exit_if_true (info.frames != ARRAY_LEN (data) || memcmp (decoded, data, sizeof (data)),
+			"\nLine %d : Long INFO audio mismatch.\n", __LINE__) ;
+	exit_if_true (sf_close (file), "\nLine %d : Read close failed.\n", __LINE__) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* wav_long_info_test */
 
 static void
 large_free_test (const char *filename, int format, unsigned int chunk_size)
