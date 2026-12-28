@@ -1227,6 +1227,12 @@ wav_write_header (SF_PRIVATE *psf, int calc_length)
 	{	int		tmp ;
 		double	dtune = (double) (0x40000000) / 25.0 ;
 
+		/* Clamp before loop_count is multiplied into the chunk size. */
+		if (psf->instrument->loop_count < 0)
+			psf->instrument->loop_count = 0 ;
+		if (psf->instrument->loop_count > ARRAY_LEN (psf->instrument->loops))
+			psf->instrument->loop_count = ARRAY_LEN (psf->instrument->loops) ;
+
 		psf_binheader_writef (psf, "m4", BHWm (smpl_MARKER), BHW4 (9 * 4 + psf->instrument->loop_count * 6 * 4)) ;
 		psf_binheader_writef (psf, "44", BHW4 (0), BHW4 (0)) ; /* Manufacturer zero is everyone */
 		tmp = (int) (1.0e9 / psf->sf.samplerate) ; /* Sample period in nano seconds */
@@ -1235,10 +1241,6 @@ wav_write_header (SF_PRIVATE *psf, int calc_length)
 		psf_binheader_writef (psf, "4", BHW4 (tmp)) ;
 		psf_binheader_writef (psf, "44", BHW4 (0), BHW4 (0)) ; /* SMTPE format */
 		psf_binheader_writef (psf, "44", BHW4 (psf->instrument->loop_count), BHW4 (0)) ;
-
-		/* Make sure we don't read past the loops array end. */
-		if (psf->instrument->loop_count > ARRAY_LEN (psf->instrument->loops))
-			psf->instrument->loop_count = ARRAY_LEN (psf->instrument->loops) ;
 
 		for (tmp = 0 ; tmp < psf->instrument->loop_count ; tmp++)
 		{	int type ;

@@ -57,6 +57,7 @@ static	void	aiff_comm_after_chan_test	(const char *filename, const unsigned char
 static	void	current_sf_info_test	(const char *filename) ;
 static	void	raw_needs_endswap_test	(const char *filename, int filetype) ;
 static	void	byterate_test			(const char *filename) ;
+static	void	api_validation_test		(const char *filename) ;
 
 static	void	broadcast_test			(const char *filename, int filetype) ;
 static	void	broadcast_rdwr_test		(const char *filename, int filetype) ;
@@ -165,6 +166,7 @@ main (int argc, char *argv [])
 		printf ("           cart    - test set/get of SF_CART_INFO.\n") ;
 		printf ("           rawend  - test SFC_RAW_NEEDS_ENDSWAP.\n") ;
 		printf ("           byterate - test sf_current_byterate.\n") ;
+		printf ("           api     - test public API argument validation.\n") ;
 		printf ("           all     - perform all tests\n") ;
 		exit (1) ;
 		} ;
@@ -297,6 +299,11 @@ main (int argc, char *argv [])
 
 	if (do_all || strcmp (argv [1], "byterate") == 0)
 	{	byterate_test ("byterate.wav") ;
+		test_count ++ ;
+		} ;
+
+	if (do_all || strcmp (argv [1], "api") == 0)
+	{	api_validation_test ("api_validation.wav") ;
 		test_count ++ ;
 		} ;
 
@@ -2147,3 +2154,77 @@ byterate_test (const char *filename)
 	unlink (filename) ;
 	puts ("ok") ;
 } /* byterate_test */
+
+/*------------------------------------------------------------------------------
+** Invalid public API arguments must fail cleanly instead of overflowing
+** a caller buffer, overflowing a signed size calculation, or dereferencing
+** a NULL pointer.
+*/
+
+static void
+api_validation_test (const char *filename)
+{	SF_INFO sfinfo ;
+	SF_INSTRUMENT instrument ;
+	SNDFILE *file ;
+	char buffer [8] ;
+	short data [16] = { 0 } ;
+
+	print_test_name ("api_validation_test", filename) ;
+
+	/* A negative datasize used to reach snprintf () as a huge size_t. */
+	buffer [0] = 0 ;
+	if (sf_command (NULL, SFC_GET_LIB_VERSION, buffer, -1) == 0 || buffer [0] != 0)
+	{	printf ("Line %d: negative datasize not rejected.\\n", __LINE__) ;
+		exit (1) ;
+		} ;
+
+	/* NULL arguments to the open functions and sf_format_check (). */
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	if (sf_open (NULL, SFM_READ, &sfinfo) != NULL ||
+			sf_open (filename, SFM_READ, NULL) != NULL ||
+			sf_open_fd (-1, SFM_READ, NULL, SF_FALSE) != NULL ||
+			sf_open_virtual (NULL, SFM_READ, &sfinfo, NULL) != NULL ||
+			sf_format_check (NULL) != SF_FALSE)
+	{	printf ("Line %d: NULL argument not rejected.\\n", __LINE__) ;
+		exit (1) ;
+		} ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.samplerate = 8000 ;
+	sfinfo.channels = 1 ;
+	sfinfo.format = SF_FORMAT_WAV | SF_FORMAT_PCM_16 ;
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_TRUE, __LINE__) ;
+
+	/* loop_count must fit in the fixed size loops array. */
+	memset (&instrument, 0, sizeof (instrument)) ;
+	instrument.loop_count = 100 ;
+	if (sf_command (file, SFC_SET_INSTRUMENT, &instrument, sizeof (instrument)) != SF_FALSE)
+	{	printf ("Line %d: oversized loop_count not rejected.\\n", __LINE__) ;
+		exit (1) ;
+		} ;
+	instrument.loop_count = -1 ;
+	if (sf_command (file, SFC_SET_INSTRUMENT, &instrument, sizeof (instrument)) != SF_FALSE)
+	{	printf ("Line %d: negative loop_count not rejected.\\n", __LINE__) ;
+		exit (1) ;
+		} ;
+	instrument.loop_count = 1 ;
+	instrument.loops [0].mode = SF_LOOP_FORWARD ;
+	instrument.loops [0].end = 16 ;
+	if (sf_command (file, SFC_SET_INSTRUMENT, &instrument, sizeof (instrument)) != SF_TRUE)
+	{	printf ("Line %d: valid loop_count rejected.\\n", __LINE__) ;
+		exit (1) ;
+		} ;
+
+	sf_write_short (file, data, ARRAY_LEN (data)) ;
+
+	/* SEEK_CUR / SEEK_END offsets must not overflow the frame position. */
+	if (sf_seek (file, SF_COUNT_MAX, SEEK_CUR) != -1 ||
+			sf_seek (file, SF_COUNT_MAX, SEEK_END) != -1)
+	{	printf ("Line %d: overflowing seek not rejected.\\n", __LINE__) ;
+		exit (1) ;
+		} ;
+
+	sf_close (file) ;
+	unlink (filename) ;
+	puts ("ok") ;
+} /* api_validation_test */
