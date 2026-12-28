@@ -200,6 +200,9 @@ mpeg_dec_seek (SF_PRIVATE *psf, int mode, sf_count_t count)
 		return PSF_SEEK_ERROR ;
 		} ;
 
+	if (mpg123_tell (pmp3d->pmh) == count)
+		return count ;
+
 	ret = mpg123_seek (pmp3d->pmh, count, SEEK_SET) ;
 
 	if (ret < 0)
@@ -603,7 +606,15 @@ mpeg_decoder_init (SF_PRIVATE *psf)
 	switch (fi.layer)
 	{	case 1 : psf->sf.format |= SF_FORMAT_MPEG_LAYER_I ; break ;
 		case 2 : psf->sf.format |= SF_FORMAT_MPEG_LAYER_II ; break ;
-		case 3 : psf->sf.format |= SF_FORMAT_MPEG_LAYER_III ; break ;
+		case 3 :
+			psf->sf.format |= SF_FORMAT_MPEG_LAYER_III ;
+			/*
+			** libmpg123 defaults to 4 preframes, which is not enough to refill
+			** the Layer III bit reservoir on low-bitrate frames (511 bytes max
+			** in MPEG-1 at >=75 B/frame; 255 bytes in MPEG-2/2.5 at >=11 B/frame).
+			*/
+			mpg123_param (pmp3d->pmh, MPG123_PREFRAMES, fi.version == MPG123_1_0 ? 10 : 24, 0.0) ;
+			break ;
 		default :
 			return SFE_BAD_FILE ;
 		} ;

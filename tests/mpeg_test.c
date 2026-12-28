@@ -485,6 +485,73 @@ mpeg_stereo_seek_test (const char * filename, int format)
 	unlink (filename) ;
 } /* mpeg_stereo_seek_test */
 
+static void
+mpeg_vbr_seek_test (const char * filename)
+{	static float sine_in [SAMPLE_RATE * 2] ;
+	static float whole [SAMPLE_RATE * 2] ;
+	static float block [2048] ;
+	const sf_count_t seek_targets [] = { 5000, 10000, 40000, 70000, 20000, 0 } ;
+
+	SNDFILE * file ;
+	SF_INFO sfinfo ;
+	sf_count_t pos, got, n ;
+	size_t idx ;
+	unsigned k ;
+
+	print_test_name (__func__, filename) ;
+
+	for (k = 0 ; k < ARRAY_LEN (sine_in) ; k++)
+		sine_in [k] = 0.4f * sinf (2.0f * 3.14159265358979323846f * 330.0f * k / SAMPLE_RATE) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = SAMPLE_RATE ;
+
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, __LINE__) ;
+	test_write_float_or_die (file, 0, sine_in, ARRAY_LEN (sine_in), __LINE__) ;
+	sf_close (file) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_FALSE, __LINE__) ;
+	got = sf_readf_float (file, whole, ARRAY_LEN (whole)) ;
+	if (got < 72048)
+	{	printf ("\n\nLine %d : short VBR read (%lld frames).\n\n", __LINE__, (long long) got) ;
+		exit (1) ;
+		} ;
+
+	for (idx = 0 ; idx < ARRAY_LEN (seek_targets) ; idx++)
+	{	pos = seek_targets [idx] ;
+		test_seek_or_die (file, pos, SEEK_SET, pos, sfinfo.channels, __LINE__) ;
+		test_readf_float_or_die (file, 0, block, ARRAY_LEN (block), __LINE__) ;
+		for (k = 0 ; k < ARRAY_LEN (block) ; k++)
+			if (fabsf (block [k] - whole [pos + k]) > 1e-4f)
+			{	printf ("\n\nLine %d : VBR seek to %lld diverged at +%u (%f vs %f).\n\n",
+					__LINE__, (long long) pos, k, block [k], whole [pos + k]) ;
+				exit (1) ;
+				} ;
+		} ;
+
+	test_seek_or_die (file, 0, SEEK_SET, 0, sfinfo.channels, __LINE__) ;
+	for (pos = 0 ; pos < 20000 ; pos += n)
+	{	test_seek_or_die (file, pos, SEEK_SET, pos, sfinfo.channels, __LINE__) ;
+		n = sf_readf_float (file, block, 256) ;
+		if (n <= 0)
+			break ;
+		for (k = 0 ; k < (unsigned) n ; k++)
+			if (fabsf (block [k] - whole [pos + k]) > 1e-4f)
+			{	printf ("\n\nLine %d : VBR block seek at %lld diverged (%f vs %f).\n\n",
+					__LINE__, (long long) (pos + k), block [k], whole [pos + k]) ;
+				exit (1) ;
+				} ;
+		} ;
+
+	sf_close (file) ;
+
+	puts ("ok") ;
+	unlink (filename) ;
+} /* mpeg_vbr_seek_test */
+
 
 int
 main (void)
@@ -498,6 +565,7 @@ main (void)
 		mpeg_hostile_double_test () ;
 
 		mpeg_stereo_seek_test ("mpeg_seek.mp3", SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III) ;
+		mpeg_vbr_seek_test ("mpeg_vbr_seek.mp3") ;
 		}
 	else
 		puts ("    No MPEG tests because mpg123/lame support was not compiled in.") ;
