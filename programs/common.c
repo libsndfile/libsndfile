@@ -55,10 +55,11 @@ sfe_copy_data_fp (SNDFILE *outfile, SNDFILE *infile, int channels, int normalize
 	readcount = frames ;
 
 	sf_command (infile, SFC_CALC_SIGNAL_MAX, &max, sizeof (max)) ;
-	if (!isnormal (max)) /* neither zero, subnormal, infinite, nor NaN */
+	if (max != 0.0 && !isnormal (max)) /* neither subnormal, infinite, nor NaN */
 		return 1 ;
 
-	if (!normalize && max < 1.0)
+	/* Digital silence has nothing to scale. */
+	if (max == 0.0 || (!normalize && max < 1.0))
 	{	while (readcount > 0)
 		{	readcount = sf_readf_double (infile, data, frames) ;
 			sf_writef_double (outfile, data, readcount) ;
