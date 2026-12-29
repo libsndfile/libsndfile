@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <inttypes.h>
 #if HAVE_UNISTD_H
 #include <unistd.h>
 #else
@@ -329,6 +330,46 @@ ogg_stereo_seek_test (const char * filename, int format)
 } /* ogg_stereo_seek_test */
 
 
+static void
+ogg_update_header_test (void)
+{	const char * filename = "vorbis_update_header.oga" ;
+	const char * title ;
+
+	SNDFILE * file ;
+	SF_INFO sfinfo ;
+	const int half = ARRAY_LEN (data_out.f) / 2 ;
+
+	print_test_name (__func__, filename) ;
+
+	gen_windowed_sine_float (data_out.f, ARRAY_LEN (data_out.f), 0.95) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_OGG | SF_FORMAT_VORBIS ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = SAMPLE_RATE ;
+
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, __LINE__) ;
+	sf_command (file, SFC_UPDATE_HEADER_NOW, NULL, 0) ;
+	sf_set_string (file, SF_STR_TITLE, "Title") ;
+	sf_command (file, SFC_SET_UPDATE_HEADER_AUTO, NULL, SF_TRUE) ;
+	test_write_float_or_die (file, 0, data_out.f, half, __LINE__) ;
+	test_write_float_or_die (file, 0, data_out.f + half, half, __LINE__) ;
+	sf_close (file) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+
+	file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_FALSE, __LINE__) ;
+	exit_if_true (sfinfo.frames != 2 * half, "\n\nLine %d : Incorrect frame count (%" PRId64 ").\n", __LINE__, sfinfo.frames) ;
+	title = sf_get_string (file, SF_STR_TITLE) ;
+	exit_if_true (title == NULL || strcmp (title, "Title") != 0, "\n\nLine %d : Incorrect title.\n", __LINE__) ;
+	test_read_float_or_die (file, 0, data_in.f, 2 * half, __LINE__) ;
+	sf_close (file) ;
+
+	puts ("ok") ;
+
+	unlink (filename) ;
+} /* ogg_update_header_test */
+
 int
 main (void)
 {
@@ -337,6 +378,7 @@ main (void)
 		ogg_int_test () ;
 		ogg_float_test () ;
 		ogg_double_test () ;
+		ogg_update_header_test () ;
 
 		/*-ogg_stereo_seek_test ("pcm.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_16) ;-*/
 		ogg_stereo_seek_test ("vorbis_seek.ogg", SF_FORMAT_OGG | SF_FORMAT_VORBIS) ;
