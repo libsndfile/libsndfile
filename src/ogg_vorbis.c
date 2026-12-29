@@ -324,11 +324,18 @@ vorbis_read_header (SF_PRIVATE *psf)
 } /* vorbis_read_header */
 
 static int
-vorbis_write_header (SF_PRIVATE *psf, int UNUSED (calc_length))
+vorbis_write_header (SF_PRIVATE *psf, int calc_length)
 {
 	OGG_PRIVATE *odata = (OGG_PRIVATE *) psf->container_data ;
 	VORBIS_PRIVATE *vdata = (VORBIS_PRIVATE *) psf->codec_data ;
 	int k, ret ;
+
+	/*
+	**	A request to update the header. The Vorbis headers hold no length, and
+	**	they can only be written once, at the start of the stream.
+	*/
+	if (calc_length)
+		return 0 ;
 
 	vorbis_info_init (&vdata->vinfo) ;
 
