@@ -3389,6 +3389,13 @@ error_exit :
 				} ;
 		} ;
 
+	/* The codec and container close functions rewrite the header and flush
+	** buffered data in SFM_RDWR mode. A file that failed to open must not be
+	** rewritten on close, so close it as if it had been opened for reading.
+	*/
+	if (psf->file.mode == SFM_RDWR)
+		psf->file.mode = SFM_READ ;
+
 	psf_close (psf) ;
 	return NULL ;
 } /* psf_open_file */

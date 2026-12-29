@@ -143,6 +143,13 @@ w64_open	(SF_PRIVATE *psf)
 	{	if (psf->is_pipe)
 			return SFE_NO_PIPE_WRITE ;
 
+		/* These codecs can't be opened in SFM_RDWR mode, so fail before the
+		** header of the existing file is rewritten below.
+		*/
+		if (psf->file.mode == SFM_RDWR && (subformat == SF_FORMAT_IMA_ADPCM
+					|| subformat == SF_FORMAT_MS_ADPCM || subformat == SF_FORMAT_GSM610))
+			return SFE_BAD_MODE_RW ;
+
 		psf->endian = SF_ENDIAN_LITTLE ;		/* All W64 files are little endian. */
 
 		psf->blockwidth = (sf_count_t) psf->bytewidth * psf->sf.channels ;
