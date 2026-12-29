@@ -215,6 +215,7 @@ rf64_read_header (SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 		{	case ds64_MARKER :
 				if (parsestage & HAVE_ds64)
 				{	psf_log_printf (psf, "*** Second 'ds64' chunk?\n") ;
+					psf_binheader_readf (psf, "j", chunk_size) ;
 					break ;
 					} ;
 
