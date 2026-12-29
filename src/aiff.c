@@ -757,7 +757,7 @@ aiff_read_header (SF_PRIVATE *psf, COMM_CHUNK *comm_fmt)
 							}
 						else
 						{	psf->instrument->loop_count = 1 ;
-							psf->instrument->loops [0].mode = SF_LOOP_FORWARD ;
+							psf->instrument->loops [0].mode = mode ;
 							psf->instrument->loops [0].start = begin ;
 							psf->instrument->loops [0].end = end ;
 							psf->instrument->loops [0].count = 0 ;
@@ -771,7 +771,7 @@ aiff_read_header (SF_PRIVATE *psf, COMM_CHUNK *comm_fmt)
 							psf->instrument->loops [1].mode = SF_LOOP_NONE ;
 						else
 						{	psf->instrument->loop_count += 1 ;
-							psf->instrument->loops [1].mode = SF_LOOP_FORWARD ;
+							psf->instrument->loops [1].mode = mode ;
 							psf->instrument->loops [1].start = begin ;
 							psf->instrument->loops [1].end = end ;
 							psf->instrument->loops [1].count = 0 ;
@@ -937,7 +937,6 @@ aiff_read_header (SF_PRIVATE *psf, COMM_CHUNK *comm_fmt)
 		{	if (ji < ARRAY_LEN (psf->instrument->loops))
 			{	psf->instrument->loops [ji].start = marker_to_position (paiff->markstr, psf->instrument->loops [ji].start, mark_count) ;
 				psf->instrument->loops [ji].end = marker_to_position (paiff->markstr, psf->instrument->loops [ji].end, mark_count) ;
-				psf->instrument->loops [ji].mode = SF_LOOP_FORWARD ;
 				} ;
 			} ;
 
