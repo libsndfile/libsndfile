@@ -78,6 +78,14 @@
 	#include <sys/ioctl.h>
 	#include <sys/audioio.h>
 
+#elif TARGET_OS_MAC && __has_include(<CoreAudioTypes/CoreAudioTypes.h>)
+	#include <CoreAudioTypes/CoreAudioTypes.h>
+	#include <AudioToolbox/AudioQueue.h>
+
+	/* use Apple's AudioQueue only if our build target has both
+	   Grand Central Dispatch and AudioQueueNewOutputWithDispatchQueue */
+	#define USE_MAC_AUDIOQUEUE	(__MAC_OS_X_VERSION_MIN_REQUIRED > __MAC_10_6)
+
 #endif
 
 #define	SIGNED_SIZEOF(x)	((int) sizeof (x))
@@ -543,8 +551,209 @@ opensoundsys_open_device (int channels, int srate)
 /*------------------------------------------------------------------------------
 **	Mac OS X functions for playing a sound.
 */
+#elif USE_MAC_AUDIOQUEUE
 
-/* MacOSX 10.8 use a new Audio API. Someone needs to write some code for it. */
+#define	AQ_BUFFER_COUNT	3
+
+typedef struct
+{	SNDFILE 					*sndfile ;
+	SF_INFO 					sfinfo ;
+
+	AudioStreamBasicDescription asbd ;
+	AudioQueueRef				audioQueue ;
+
+	int32_t						bufferLen ;
+	AudioQueueBufferRef			buffer[AQ_BUFFER_COUNT] ;
+
+	dispatch_queue_t			bufferRefillQueue ;
+	dispatch_semaphore_t		aqBufferingSemaphore ;
+	dispatch_semaphore_t 		aqRunningSemaphore ;
+
+	char						isBuffering ;
+	char						isRunning ;
+} aq_data ;
+
+static void
+delete_aq_data (aq_data *aqData)
+{
+	if (aqData->sndfile)
+		sf_close (aqData->sndfile) ;
+
+	if (aqData->audioQueue)
+	{	int bufNdx ;
+		for (bufNdx = 0; bufNdx < AQ_BUFFER_COUNT; ++bufNdx) {
+			if (aqData->buffer[bufNdx])
+				AudioQueueFreeBuffer (aqData->audioQueue, aqData->buffer[bufNdx]) ;
+			}
+
+		AudioQueueDispose (aqData->audioQueue, true) ;
+		}
+
+	if (aqData->bufferRefillQueue)
+		dispatch_release (aqData->bufferRefillQueue);
+	if (aqData->aqBufferingSemaphore)
+		dispatch_release (aqData->aqBufferingSemaphore);
+	if (aqData->aqRunningSemaphore)
+		dispatch_release (aqData->aqRunningSemaphore);
+
+	memset (aqData, 0, sizeof (*aqData)) ;
+}
+
+static void
+aq_property_callback (void *data, AudioQueueRef queue, AudioQueuePropertyID propertyID)
+{
+	aq_data *aqData = (aq_data *) data ;
+	if (queue != aqData->audioQueue)
+		return ;
+
+	switch (propertyID)
+	{	case kAudioQueueProperty_IsRunning :
+		{	uint32_t isRunning = 0 ;
+			uint32_t size = sizeof (isRunning) ;
+			(void) AudioQueueGetProperty (aqData->audioQueue, kAudioQueueProperty_IsRunning, &isRunning, &size) ;
+			if (isRunning != 0)
+				(void) __atomic_test_and_set (&aqData->isRunning, __ATOMIC_SEQ_CST) ;
+			else if (aqData->isRunning)	/* AudioQueue was running but has now stopped asynchronously */
+			{	__atomic_clear (&aqData->isRunning, __ATOMIC_SEQ_CST) ;
+				dispatch_semaphore_signal (aqData->aqRunningSemaphore) ;
+				}
+			}
+			break;
+		}
+}
+
+static OSStatus
+aq_fill_buffer_and_enqueue (aq_data *aqData, AudioQueueBufferRef buffer)
+{
+	int readcount ;
+	OSStatus result = noErr ;
+
+	if (aqData->isBuffering == 0)
+		return noErr ;
+
+	readcount = sf_readf_float (aqData->sndfile, buffer->mAudioData, aqData->bufferLen / aqData->asbd.mBytesPerPacket) ;
+	if (readcount == 0)
+	{	__atomic_clear (&aqData->isBuffering, __ATOMIC_SEQ_CST) ;
+		if (aqData->aqBufferingSemaphore)
+			dispatch_semaphore_signal (aqData->aqBufferingSemaphore) ;
+		return noErr ;
+		}
+
+	buffer->mAudioDataByteSize = readcount * aqData->asbd.mBytesPerPacket ;
+	buffer->mPacketDescriptionCount = 0 ;
+	buffer->mUserData = NULL ;
+	if ((result = AudioQueueEnqueueBuffer (aqData->audioQueue, buffer, 0, NULL)))
+		printf ("Error : AudioQueueEnqueueBuffer failed with error = %d.\n", (int) result) ;
+
+	return result ;
+}
+
+static void
+mac_play (int argc, char *argv [])
+{	int		k, bufNdx ;
+	aq_data aqData ;
+	aq_data *aqData_by_ref = &aqData ;
+	OSStatus result ;
+
+	for (k = 1 ; k < argc ; k++)
+	{	memset (aqData_by_ref, 0, sizeof (aqData)) ;
+
+		printf ("Playing %s\n", argv [k]) ;
+		if (! (aqData.sndfile = sf_open (argv [k], SFM_READ, &aqData.sfinfo)))
+		{	puts (sf_strerror (NULL)) ;
+			continue ;
+			} ;
+
+		if (aqData.sfinfo.channels < 1 || aqData.sfinfo.channels > 2)
+		{	printf ("Error : channels = %d.\n", aqData.sfinfo.channels) ;
+			delete_aq_data (aqData_by_ref) ;
+			continue ;
+			} ;
+
+		aqData.asbd.mSampleRate = aqData.sfinfo.samplerate ;
+		aqData.asbd.mFormatID = kAudioFormatLinearPCM ;
+		aqData.asbd.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked ;
+		if (CPU_IS_BIG_ENDIAN == 1) /* not possible at this writing with Mac OS 10.6 or later, but life is funny */
+			aqData.asbd.mFormatFlags |= kLinearPCMFormatFlagIsBigEndian ;
+		aqData.asbd.mBytesPerPacket = sizeof (float) * aqData.sfinfo.channels ;
+		aqData.asbd.mFramesPerPacket = 1 ;
+		aqData.asbd.mBytesPerFrame = aqData.asbd.mBytesPerPacket ;
+		aqData.asbd.mChannelsPerFrame = aqData.sfinfo.channels ;
+		aqData.asbd.mBitsPerChannel = 32 ;
+		aqData.asbd.mReserved = 0 ;
+
+		aqData.bufferRefillQueue = dispatch_queue_create ("sndfile_play.refill", DISPATCH_QUEUE_SERIAL) ;
+		result = AudioQueueNewOutputWithDispatchQueue (&aqData.audioQueue, &aqData.asbd, 0, aqData.bufferRefillQueue, ^(AudioQueueRef inAQ, AudioQueueBufferRef inBuffer)
+		{	if (inAQ != aqData_by_ref->audioQueue)
+				return ;
+			aq_fill_buffer_and_enqueue (aqData_by_ref, inBuffer) ;
+			}) ;
+
+		if (result != noErr)
+		{	printf ("Error : AudioQueueNewOutputWithDispatchQueue failed with error = %d.\n", (int) result) ;
+			delete_aq_data (aqData_by_ref) ;
+			continue ;
+			} ;
+
+		/* create quarter-second buffers for 32-bit float LPCM
+		    and prefill them with audio data */
+		aqData.bufferLen = aqData.sfinfo.samplerate * aqData.sfinfo.channels ;
+		__atomic_test_and_set (&aqData.isBuffering, __ATOMIC_SEQ_CST) ;
+		/* once all source data has been exhausted, aqData.isBuffering will be cleared
+		   within aq_fill_buffer_and_enqueue */
+		for (bufNdx = 0; bufNdx < AQ_BUFFER_COUNT; ++bufNdx)
+		{	if ((result = AudioQueueAllocateBuffer (aqData.audioQueue, aqData.bufferLen, &aqData.buffer[bufNdx])))
+			{ 	printf ("Error : AudioQueueAllocateBuffer failed with error = %d.\n", (int) result) ;
+				break ;
+				}
+			if ((result = aq_fill_buffer_and_enqueue (aqData_by_ref, aqData.buffer[bufNdx])))
+				break ;
+			}
+
+		if (result != noErr)
+		{	delete_aq_data (aqData_by_ref) ;
+			continue ;
+			}
+
+		if (aqData.isBuffering)
+		{	/* i.e., if prefill hasn't already exhausted all of the source data */
+			if ((aqData.aqBufferingSemaphore = dispatch_semaphore_create (0)) == NULL)
+			{ 	printf ("Error : dispatch_semaphore_create returned %p.\n", aqData.aqBufferingSemaphore) ;
+				delete_aq_data (aqData_by_ref) ;
+				continue ;
+				}
+			}
+
+		if ((aqData.aqRunningSemaphore = dispatch_semaphore_create (0)) == NULL)
+		{ 	printf ("Error : dispatch_semaphore_create returned %p.\n", aqData.aqRunningSemaphore) ;
+			delete_aq_data (aqData_by_ref) ;
+			continue ;
+			}
+
+		/* set up a property listener to signal aqData.aqRunningSemaphore
+		   once all buffers have been played out */
+		AudioQueueAddPropertyListener (aqData.audioQueue, kAudioQueueProperty_IsRunning, aq_property_callback, aqData_by_ref);
+
+		result = AudioQueueStart (aqData.audioQueue, NULL) ;
+		if (result != noErr)
+		{ 	printf ("Error : AudioQueueStart failed with error = %d.\n", (int) result) ;
+			delete_aq_data (aqData_by_ref) ;
+			continue ;
+			}
+
+		if (aqData.aqBufferingSemaphore)	/* exists only if prefill didn't enqueue all of the source data */
+			dispatch_semaphore_wait (aqData.aqBufferingSemaphore, DISPATCH_TIME_FOREVER) ;
+
+		AudioQueueStop (aqData.audioQueue, false) ;	/* can't do this until we have no more source data to enqueue */
+		dispatch_semaphore_wait (aqData.aqRunningSemaphore, DISPATCH_TIME_FOREVER) ;
+
+		delete_aq_data (aqData_by_ref) ;
+		}
+
+	delete_aq_data (aqData_by_ref) ; /* each iteration should clean itself up, but just in case */
+
+	return ;
+}
 
 /*------------------------------------------------------------------------------
 **	Win32 functions for playing a sound.
@@ -869,6 +1078,9 @@ main (int argc, char *argv [])
 
 #elif (defined (sun) && defined (unix)) || defined(__NetBSD__)
 	solaris_play (argc, argv) ;
+
+#elif USE_MAC_AUDIOQUEUE
+	mac_play (argc, argv) ;
 
 #else
 	puts ("*** Playing sound not supported on this platform.") ;

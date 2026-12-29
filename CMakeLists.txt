@@ -578,6 +578,8 @@ if (BUILD_PROGRAMS)
 	elseif ((NOT BEOS) AND SNDIO_FOUND)
 		target_include_directories (sndfile-play PRIVATE ${SNDIO_INCLUDE_DIRS})
 		target_link_libraries (sndfile-play PRIVATE ${SNDIO_LIBRARIES})
+	elseif (APPLE OR (CMAKE_SYSTEM_NAME MATCHES "Rhapsody"))
+		target_link_libraries (sndfile-play PRIVATE "$<LINK_LIBRARY:FRAMEWORK,AudioToolbox>")
 	endif ()
 
 # sndfile-convert
