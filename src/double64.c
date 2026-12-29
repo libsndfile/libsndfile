@@ -496,12 +496,14 @@ d2s_clip_array (const double *src, int count, short *dest, double scale)
 {	for (int i = 0 ; i < count ; i++)
 	{	double tmp = scale * src [i] ;
 
-		if (tmp > 32767.0)
+		if (tmp >= -32768.0 && tmp <= 32767.0)
+			dest [i] = psf_lrint (tmp) ;
+		else if (tmp > 32767.0)
 			dest [i] = SHRT_MAX ;
 		else if (tmp < -32768.0)
 			dest [i] = SHRT_MIN ;
 		else
-			dest [i] = psf_lrint (tmp) ;
+			dest [i] = 0 ;
 		} ;
 } /* d2s_clip_array */
 
@@ -517,12 +519,14 @@ d2i_clip_array (const double *src, int count, int *dest, double scale)
 {	for (int i = 0 ; i < count ; i++)
 	{	float tmp = scale * src [i] ;
 
-		if (tmp > (1.0 * INT_MAX))
+		if (tmp >= (-1.0 * INT_MAX) && tmp <= (1.0 * INT_MAX))
+			dest [i] = psf_lrint (tmp) ;
+		else if (tmp > (1.0 * INT_MAX))
 			dest [i] = INT_MAX ;
 		else if (tmp < (-1.0 * INT_MAX))
 			dest [i] = INT_MIN ;
 		else
-			dest [i] = psf_lrint (tmp) ;
+			dest [i] = 0 ;
 		} ;
 } /* d2i_clip_array */
 

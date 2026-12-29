@@ -481,12 +481,14 @@ f2s_clip_array (const float *src, int count, short *dest, float scale)
 {	for (int i = 0 ; i < count ; i++)
 	{	float tmp = scale * src [i] ;
 
-		if (tmp > 32767.0)
+		if (tmp >= -32768.0 && tmp <= 32767.0)
+			dest [i] = psf_lrintf (tmp) ;
+		else if (tmp > 32767.0)
 			dest [i] = SHRT_MAX ;
 		else if (tmp < -32768.0)
 			dest [i] = SHRT_MIN ;
 		else
-			dest [i] = psf_lrintf (tmp) ;
+			dest [i] = 0 ;
 		} ;
 } /* f2s_clip_array */
 
@@ -502,12 +504,14 @@ f2i_clip_array (const float *src, int count, int *dest, float scale)
 {	for (int i = 0 ; i < count ; i++)
 	{	float tmp = scale * src [i] ;
 
-		if (tmp > (1.0 * INT_MAX))
+		if (tmp >= (-1.0 * INT_MAX) && tmp <= (1.0 * INT_MAX))
+			dest [i] = psf_lrintf (tmp) ;
+		else if (tmp > (1.0 * INT_MAX))
 			dest [i] = INT_MAX ;
 		else if (tmp < (-1.0 * INT_MAX))
 			dest [i] = INT_MIN ;
 		else
-			dest [i] = psf_lrintf (tmp) ;
+			dest [i] = 0 ;
 		} ;
 } /* f2i_clip_array */
 
