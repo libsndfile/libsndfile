@@ -80,3 +80,4 @@ const char * program_name (const char * argv0) ;
 const char * sfe_endian_name (int format) ;
 const char * sfe_container_name (int format) ;
 const char * sfe_codec_name (int format) ;
+const char * sfe_interop_mode_name (int interop_mode) ;
