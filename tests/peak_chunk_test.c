@@ -68,6 +68,7 @@ main (int argc, char *argv [])
 
 	if (do_all || ! strcmp (argv [1], "wav"))
 	{	test_float_peak ("peak_float.wav", SF_FORMAT_WAV | SF_FORMAT_FLOAT) ;
+		test_float_peak ("peak_double.wav", SF_FORMAT_WAV | SF_FORMAT_DOUBLE) ;
 		test_float_peak ("peak_float.wavex", SF_FORMAT_WAVEX | SF_FORMAT_FLOAT) ;
 		test_float_peak ("peak_float.rifx", SF_ENDIAN_BIG | SF_FORMAT_WAV | SF_FORMAT_FLOAT) ;
 
@@ -133,6 +134,8 @@ test_float_peak (const char *filename, int filetype)
 
 	/* Insert some larger peaks a know locations. */
 	data [4 * (frames / 8) + 0] = (frames / 8) * 0.01 ;	/* First channel */
+	/* Both samples round down to the same float. The larger one must keep its position. */
+	data [4 * (frames / 8 + 1)] = data [4 * (frames / 8)] - 1e-8 ;
 	data [4 * (frames / 6) + 1] = (frames / 6) * 0.01 ;	/* Second channel */
 	data [4 * (frames / 4) + 2] = (frames / 4) * 0.01 ;	/* Third channel */
 	data [4 * (frames / 2) + 3] = (frames / 2) * 0.01 ;	/* Fourth channel */
