@@ -387,7 +387,10 @@ wav_read_header	(SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 
 					/* If this file has a SECOND fmt chunk, I don't want to know about it. */
 					if (parsestage & HAVE_fmt)
+					{	psf_log_printf (psf, "*** Second 'fmt ' chunk. Skipping.\n") ;
+						psf_binheader_readf (psf, "j", chunk_size) ;
 						break ;
+						} ;
 
 					parsestage |= HAVE_fmt ;
 
