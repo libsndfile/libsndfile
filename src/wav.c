@@ -1438,7 +1438,12 @@ wav_read_smpl_chunk (SF_PRIVATE *psf, uint32_t chunklen)
 
 	psf->instrument->loop_count = loop_count ;
 
-	for (j = 0 ; loop_count > 0 && chunklen - bytesread >= 24 ; j ++)
+	/*
+	** Some files have more loops than the Loop Count says, so read them
+	** all, but not the sampler data which follows the declared loops.
+	*/
+	for (j = 0 ; loop_count > 0 && chunklen - bytesread >= 24 &&
+				(j < loop_count || chunklen - bytesread != sampler_data) ; j ++)
 	{	if ((thisread = psf_binheader_readf (psf, "4", &dword)) == 0)
 			break ;
 		bytesread += thisread ;
