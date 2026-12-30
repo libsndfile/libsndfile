@@ -93,9 +93,14 @@ id3_skip (SF_PRIVATE * psf)
 			return 0 ;
 
 		/* Position ourselves at the new file offset. */
-		if (psf->fileoffset + psf->id3_header.len < psf->filelength)
+		if (psf->id3_header.len < psf->filelength)
 		{	psf_binheader_readf (psf, "p!", psf->id3_header.len) ;
 			psf->fileoffset += psf->id3_header.len ;
+			/* filelength is the length of the embedded file, so it
+			** shrinks by the size of the skipped tag. Otherwise
+			** EOF guards comparing psf_ftell() against filelength
+			** can never trigger. */
+			psf->filelength -= psf->id3_header.len ;
 			return 1 ;
 			} ;
 		} ;
