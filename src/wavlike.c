@@ -534,7 +534,7 @@ wavlike_analyze (SF_PRIVATE *psf)
 						"Format is known to be broken. Using detection code.\n") ;
 
 	/* Code goes here. */
-	ad.endianness = SF_ENDIAN_LITTLE ;
+	ad.endianness = psf->rwf_endian ;
 	ad.channels = psf->sf.channels ;
 
 	psf_fseek (psf, 3 * 4 * 50, SEEK_SET) ;
