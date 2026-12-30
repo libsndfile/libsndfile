@@ -492,7 +492,8 @@ wav_read_header	(SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 
 						if (cue_count > 2500) /* 2500 is close to the largest number of cues possible because of block sizes */
 						{	psf_log_printf (psf, "  Count : %u (skipping)\n", cue_count) ;
-							psf_binheader_readf (psf, "j", chunk_size - bytesread) ;
+							if (chunk_size > bytesread)
+								psf_binheader_readf (psf, "j", chunk_size - bytesread) ;
 							break ;
 							} ;
 
@@ -537,7 +538,8 @@ wav_read_header	(SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 
 						if (bytesread != chunk_size)
 						{	psf_log_printf (psf, "**** Chunk size weirdness (%d != %d)\n", chunk_size, bytesread) ;
-							psf_binheader_readf (psf, "j", chunk_size - bytesread) ;
+							if (chunk_size > bytesread)
+								psf_binheader_readf (psf, "j", chunk_size - bytesread) ;
 							} ;
 						} ;
 					break ;
@@ -1385,6 +1387,15 @@ wav_read_smpl_chunk (SF_PRIVATE *psf, uint32_t chunklen)
 
 	chunklen += (chunklen & 1) ;
 
+	/* Fixed header is 9 dwords; a shorter declared chunk must not be
+	** over-read, otherwise chunklen - bytesread underflows (unsigned)
+	** and the loop below reads loop points from following chunk data. */
+	if (chunklen < 36)
+	{	psf_log_printf (psf, "*** smpl chunk too short (%u < 36), skipping.\n", chunklen) ;
+		psf_binheader_readf (psf, "j", chunklen) ;
+		return 0 ;
+		} ;
+
 	bytesread += psf_binheader_readf (psf, "4", &dword) ;
 	psf_log_printf (psf, "  Manufacturer : %X\n", dword) ;
 
@@ -1436,7 +1447,7 @@ wav_read_smpl_chunk (SF_PRIVATE *psf, uint32_t chunklen)
 
 	psf->instrument->loop_count = loop_count ;
 
-	for (j = 0 ; loop_count > 0 && chunklen - bytesread >= 24 ; j ++)
+	for (j = 0 ; (uint32_t) j < loop_count && bytesread + 24 <= chunklen ; j ++)
 	{	if ((thisread = psf_binheader_readf (psf, "4", &dword)) == 0)
 			break ;
 		bytesread += thisread ;
@@ -1589,7 +1600,8 @@ wav_read_acid_chunk (SF_PRIVATE *psf, uint32_t chunklen)
 	psf_log_printf (psf, "  Beats     : %d\n  Meter     : %d/%d\n  Tempo     : %s\n",
 				beats, meter_numer, meter_denom, buffer) ;
 
-	psf_binheader_readf (psf, "j", chunklen - bytesread) ;
+	if (chunklen > bytesread)
+		psf_binheader_readf (psf, "j", chunklen - bytesread) ;
 
 	if (psf->loop_info)
 	{	psf_log_printf (psf, "  Found existing loop info, using last one.\n") ;
