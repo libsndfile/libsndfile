@@ -173,12 +173,12 @@ sds_init (SF_PRIVATE *psf, SDS_PRIVATE *psds)
 	if (psds->bitwidth < 8 || psds->bitwidth > 28)
 		return (psf->error = SFE_SDS_BAD_BIT_WIDTH) ;
 
-	if (psds->bitwidth < 14)
+	if (psds->bitwidth <= 14)
 	{	psds->reader = sds_2byte_read ;
 		psds->writer = sds_2byte_write ;
 		psds->samplesperblock = SDS_AUDIO_BYTES_PER_BLOCK / 2 ;
 		}
-	else if (psds->bitwidth < 21)
+	else if (psds->bitwidth <= 21)
 	{	psds->reader = sds_3byte_read ;
 		psds->writer = sds_3byte_write ;
 		psds->samplesperblock = SDS_AUDIO_BYTES_PER_BLOCK / 3 ;
