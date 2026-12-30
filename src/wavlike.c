@@ -1334,7 +1334,6 @@ exif_subchunk_parse (SF_PRIVATE *psf, uint32_t length)
 			case erel_MARKER : /* relation info: null-terminated string (filename) */
 			case eucm_MARKER : /* user comment: 4-byte size follows, then possibly unicode data */
 				bytesread += psf_binheader_readf (psf, "4", &dword) ;
-				bytesread += sizeof (dword) ;
 				dword += (dword & 1) ;
 
 				if (dword >= sizeof (buf))
