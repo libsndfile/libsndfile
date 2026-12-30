@@ -369,14 +369,14 @@ xi_read_header (SF_PRIVATE *psf)
 
 	psf_binheader_readf (psf, "b", buffer, 12) ;
 	psf_log_printf (psf, "Volume Loop\n  sustain : %u\n  begin   : %u\n  end     : %u\n",
-						buffer [0], buffer [1], buffer [2]) ;
+						buffer [0] & 0xFF, buffer [1] & 0xFF, buffer [2] & 0xFF) ;
 	psf_log_printf (psf, "Pan Loop\n  sustain : %u\n  begin   : %u\n  end     : %u\n",
-						buffer [3], buffer [4], buffer [5]) ;
+						buffer [3] & 0xFF, buffer [4] & 0xFF, buffer [5] & 0xFF) ;
 	psf_log_printf (psf, "Envelope Flags\n  volume  : 0x%X\n  pan     : 0x%X\n",
 				buffer [6] & 0xFF, buffer [7] & 0xFF) ;
 
 	psf_log_printf (psf, "Vibrato\n  type    : %u\n  sweep   : %u\n  depth   : %u\n  rate    : %u\n",
-				buffer [8], buffer [9], buffer [10], buffer [11]) ;
+				buffer [8] & 0xFF, buffer [9] & 0xFF, buffer [10] & 0xFF, buffer [11] & 0xFF) ;
 
 	/*
 	** Read fade_out then jump reserved (2 bytes) and ???? (20 bytes) and
@@ -419,7 +419,7 @@ xi_read_header (SF_PRIVATE *psf)
 		psf_log_printf (psf, " )\n") ;
 
 		psf_log_printf (psf, "  pan     : %u\n  note    : %d\n  namelen : %d\n",
-					buffer [3] & 0xFF, buffer [4], buffer [5]) ;
+					buffer [3] & 0xFF, (signed char) buffer [4], buffer [5] & 0xFF) ;
 
 		psf->instrument->basenote = buffer [4] ;
 		if (buffer [2] & 1)
