@@ -34,6 +34,7 @@
 
 #define	SDS_DATA_OFFSET				0x15
 #define SDS_BLOCK_SIZE				127
+#define SDS_MAX_21BIT				0x1FFFFF
 
 #define SDS_AUDIO_BYTES_PER_BLOCK	120
 
@@ -298,7 +299,6 @@ sds_read_header (SF_PRIVATE *psf, SDS_PRIVATE *psds)
 
 	psf_log_printf (psf, "Frames         : %d\n", blockcount * psds->samplesperblock) ;
 
-	/* Always Mono */
 	/* The header can not promise more frames than the blocks hold. */
 	if (psds->frames > blockcount * psds->samplesperblock)
 		psf->sf.frames = psds->frames = blockcount * psds->samplesperblock ;
