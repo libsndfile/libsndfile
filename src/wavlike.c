@@ -523,6 +523,7 @@ void
 wavlike_analyze (SF_PRIVATE *psf)
 {	unsigned char buffer [4096] ;
 	AUDIO_DETECT ad ;
+	sf_count_t len ;
 	int format = 0 ;
 
 	if (psf->is_pipe)
@@ -537,11 +538,12 @@ wavlike_analyze (SF_PRIVATE *psf)
 	ad.endianness = SF_ENDIAN_LITTLE ;
 	ad.channels = psf->sf.channels ;
 
-	psf_fseek (psf, 3 * 4 * 50, SEEK_SET) ;
+	/* Analyze the data section, including a short last block. */
+	psf_fseek (psf, psf->dataoffset, SEEK_SET) ;
 
-	while (psf_fread (buffer, 1, sizeof (buffer), psf) == sizeof (buffer))
-	{	format = audio_detect (psf, &ad, buffer, sizeof (buffer)) ;
-		if (format != 0)
+	while ((len = psf_fread (buffer, 1, sizeof (buffer), psf)) > 0)
+	{	format = audio_detect (psf, &ad, buffer, (int) len) ;
+		if (format != 0 || len < (sf_count_t) sizeof (buffer))
 			break ;
 		} ;
 
