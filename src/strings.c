@@ -31,7 +31,7 @@ int
 psf_store_string (SF_PRIVATE *psf, int str_type, const char *str)
 {	char	new_str [128] ;
 	size_t	str_len ;
-	int		k, str_flags ;
+	int		k, str_flags, free_slot ;
 
 	if (str == NULL)
 		return SFE_STR_BAD_STRING ;
@@ -50,14 +50,23 @@ psf_store_string (SF_PRIVATE *psf, int str_type, const char *str)
 		} ;
 
 	/* Find the next free slot in table. */
+	free_slot = SF_MAX_STRINGS ;
 	for (k = 0 ; k < SF_MAX_STRINGS ; k++)
 	{	/* If we find a matching entry clear it. */
 		if (psf->strings.data [k].type == str_type)
 			psf->strings.data [k].type = -1 ;
 
+		/* Reuse a cleared slot, otherwise the table fills up. Slot 0 is
+		** special below.
+		*/
+		if (k > 0 && psf->strings.data [k].type < 0 && free_slot == SF_MAX_STRINGS)
+			free_slot = k ;
+
 		if (psf->strings.data [k].type == 0)
 			break ;
 		} ;
+	if (free_slot < k)
+		k = free_slot ;
 
 	/* Determine flags */
 	str_flags = SF_STR_LOCATE_START ;

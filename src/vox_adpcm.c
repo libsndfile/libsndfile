@@ -114,6 +114,7 @@ vox_adpcm_init (SF_PRIVATE *psf)
 		return SFE_BAD_SEEK ;
 
 	ima_oki_adpcm_init (pvox, IMA_OKI_ADPCM_TYPE_OKI) ;
+	pvox->have_pending = 0 ;
 
 	return 0 ;
 } /* vox_adpcm_init */
@@ -123,7 +124,13 @@ vox_adpcm_init (SF_PRIVATE *psf)
 
 static int
 vox_read_block (SF_PRIVATE *psf, IMA_OKI_ADPCM *pvox, short *ptr, int len)
-{	int	indx = 0, k ;
+{	int	indx = 0, k, decoded ;
+
+	/* One code byte holds two samples, the second one may be left over. */
+	if (pvox->have_pending && len > 0)
+	{	ptr [indx++] = pvox->pending ;
+		pvox->have_pending = 0 ;
+		} ;
 
 	while (indx < len)
 	{	pvox->code_count = (len - indx > IMA_OKI_ADPCM_PCM_LEN) ? IMA_OKI_ADPCM_CODE_LEN : (len - indx + 1) / 2 ;
@@ -139,7 +146,12 @@ vox_read_block (SF_PRIVATE *psf, IMA_OKI_ADPCM *pvox, short *ptr, int len)
 
 		ima_oki_adpcm_decode_block (pvox) ;
 
+		decoded = pvox->pcm_count ;
 		pvox->pcm_count = SF_MIN (pvox->pcm_count, len - indx) ;
+		if (decoded == pvox->pcm_count + 1)
+		{	pvox->pending = pvox->pcm [decoded - 1] ;
+			pvox->have_pending = 1 ;
+			} ;
 		memcpy (&(ptr [indx]), pvox->pcm, pvox->pcm_count * sizeof (short)) ;
 		indx += pvox->pcm_count ;
 		} ;

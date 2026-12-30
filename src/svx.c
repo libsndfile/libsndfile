@@ -102,6 +102,10 @@ svx_open	(SF_PRIVATE *psf)
 		if ((SF_CONTAINER (psf->sf.format)) != SF_FORMAT_SVX)
 			return	SFE_BAD_OPEN_FORMAT ;
 
+		/* The sample rate is stored in 16 bits. */
+		if (psf->sf.samplerate > 0xFFFF)
+			return	SFE_BAD_OPEN_FORMAT ;
+
 		psf->endian = SF_ENDIAN (psf->sf.format) ;
 
 		if (psf->endian == SF_ENDIAN_LITTLE || (CPU_IS_LITTLE_ENDIAN && psf->endian == SF_ENDIAN_CPU))

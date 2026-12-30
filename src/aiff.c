@@ -757,7 +757,7 @@ aiff_read_header (SF_PRIVATE *psf, COMM_CHUNK *comm_fmt)
 							}
 						else
 						{	psf->instrument->loop_count = 1 ;
-							psf->instrument->loops [0].mode = SF_LOOP_FORWARD ;
+							psf->instrument->loops [0].mode = mode ;
 							psf->instrument->loops [0].start = begin ;
 							psf->instrument->loops [0].end = end ;
 							psf->instrument->loops [0].count = 0 ;
@@ -771,7 +771,7 @@ aiff_read_header (SF_PRIVATE *psf, COMM_CHUNK *comm_fmt)
 							psf->instrument->loops [1].mode = SF_LOOP_NONE ;
 						else
 						{	psf->instrument->loop_count += 1 ;
-							psf->instrument->loops [1].mode = SF_LOOP_FORWARD ;
+							psf->instrument->loops [1].mode = mode ;
 							psf->instrument->loops [1].start = begin ;
 							psf->instrument->loops [1].end = end ;
 							psf->instrument->loops [1].count = 0 ;
@@ -937,7 +937,6 @@ aiff_read_header (SF_PRIVATE *psf, COMM_CHUNK *comm_fmt)
 		{	if (ji < ARRAY_LEN (psf->instrument->loops))
 			{	psf->instrument->loops [ji].start = marker_to_position (paiff->markstr, psf->instrument->loops [ji].start, mark_count) ;
 				psf->instrument->loops [ji].end = marker_to_position (paiff->markstr, psf->instrument->loops [ji].end, mark_count) ;
-				psf->instrument->loops [ji].mode = SF_LOOP_FORWARD ;
 				} ;
 			} ;
 
@@ -1797,15 +1796,16 @@ aiff_read_chanmap (SF_PRIVATE * psf, unsigned dword)
 
 	bytesread = psf_binheader_readf (psf, "444", &layout_tag, &channel_bitmap, &channel_decriptions) ;
 
+	psf_log_printf (psf, "  Tag    : %x\n", layout_tag) ;
+
+	/* Skip the rest of the chunk, also when the layout tag is not known. */
+	if (bytesread < dword)
+		psf_binheader_readf (psf, "j", dword - bytesread) ;
+
 	if ((map_info = aiff_caf_of_channel_layout_tag (layout_tag)) == NULL)
 		return 0 ;
 
-	psf_log_printf (psf, "  Tag    : %x\n", layout_tag) ;
-	if (map_info)
-		psf_log_printf (psf, "  Layout : %s\n", map_info->name) ;
-
-	if (bytesread < dword)
-		psf_binheader_readf (psf, "j", dword - bytesread) ;
+	psf_log_printf (psf, "  Layout : %s\n", map_info->name) ;
 
 	if (map_info->channel_map != NULL)
 	{	/* The channel map buffer must hold psf->sf.channels entries, because that

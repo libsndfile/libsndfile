@@ -72,7 +72,11 @@ mpc2k_open	(SF_PRIVATE *psf)
 		return	SFE_BAD_OPEN_FORMAT ;
 
 	if (psf->file.mode == SFM_WRITE || psf->file.mode == SFM_RDWR)
-	{	if (mpc2k_write_header (psf, SF_FALSE))
+	{	/* The sample rate is stored in 16 bits. */
+		if (psf->sf.samplerate > 0xFFFF)
+			return SFE_BAD_OPEN_FORMAT ;
+
+		if (mpc2k_write_header (psf, SF_FALSE))
 			return psf->error ;
 
 		psf->write_header = mpc2k_write_header ;

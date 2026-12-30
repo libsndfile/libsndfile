@@ -326,6 +326,10 @@ w64_read_header	(SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 					if (! psf->sf.seekable)
 						break ;
 
+					/* Only set dataend if there really is data at the end. */
+					if (psf->datalength + psf->dataoffset < psf->filelength)
+						psf->dataend = psf->datalength + psf->dataoffset ;
+
 					/* Seek past data and continue reading header. */
 					psf_fseek (psf, chunk_size, SEEK_CUR) ;
 					chunk_size = 0 ;
