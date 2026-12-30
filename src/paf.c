@@ -388,7 +388,7 @@ paf24_init (SF_PRIVATE *psf)
 	psf->filelength = psf_get_filelen (psf) ;
 	psf->datalength = psf->filelength - psf->dataoffset ;
 
-	if (psf->datalength % PAF24_BLOCK_SIZE)
+	if (psf->datalength % ppaf24->blocksize)
 	{	if (psf->file.mode == SFM_READ)
 			psf_log_printf (psf, "*** Warning : file seems to be truncated.\n") ;
 		ppaf24->max_blocks = psf->datalength / ppaf24->blocksize + 1 ;
