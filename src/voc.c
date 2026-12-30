@@ -444,6 +444,12 @@ voc_write_header (SF_PRIVATE *psf, int calc_length)
 		psf->sf.frames = psf->datalength / ((sf_count_t) psf->bytewidth * psf->sf.channels) ;
 		} ;
 
+	/* The block length is a 24 bit field. */
+	if (psf->datalength + 12 > 0xFFFFFF)
+	{	psf_log_printf (psf, "*** Too much data for a VOC file : %D\n", psf->datalength) ;
+		return (psf->error = SFE_VOC_BAD_SECTIONS) ;
+		} ;
+
 	subformat = SF_CODEC (psf->sf.format) ;
 	/* Reset the current header length to zero. */
 	psf->header.ptr [0] = 0 ;
@@ -467,7 +473,7 @@ voc_write_header (SF_PRIVATE *psf, int calc_length)
 		rate_const = 256 - 1000000 / psf->sf.samplerate ;
 
 		/* First type marker, length, rate_const and compression */
-		psf_binheader_writef (psf, "e1311", BHW1 (VOC_SOUND_DATA), BHW3 ((int) (psf->datalength + 1)), BHW1 (rate_const), BHW1 (0)) ;
+		psf_binheader_writef (psf, "e1311", BHW1 (VOC_SOUND_DATA), BHW3 ((int) (psf->datalength + 2)), BHW1 (rate_const), BHW1 (0)) ;
 		}
 	else if (subformat == SF_FORMAT_PCM_U8 && psf->sf.channels == 2)
 	{	/* sample_rate = 128000000 / (65536 - rate_short) ; */
@@ -484,7 +490,7 @@ voc_write_header (SF_PRIVATE *psf, int calc_length)
 		/*	Now write the VOC_SOUND_DATA section
 		** 		marker, length, rate_const and compression
 		*/
-		psf_binheader_writef (psf, "e1311", BHW1 (VOC_SOUND_DATA), BHW3 ((int) (psf->datalength + 1)), BHW1 (rate_const), BHW1 (0)) ;
+		psf_binheader_writef (psf, "e1311", BHW1 (VOC_SOUND_DATA), BHW3 ((int) (psf->datalength + 2)), BHW1 (rate_const), BHW1 (0)) ;
 		}
 	else
 	{	int length ;
@@ -546,12 +552,13 @@ voc_close	(SF_PRIVATE *psf)
 		unsigned char byte = VOC_TERMINATOR ;
 
 
-		psf_fseek (psf, 0, SEEK_END) ;
+		/* The terminator is not audio data. */
+		psf->dataend = psf_fseek (psf, 0, SEEK_END) ;
 
 		/* Write terminator */
 		psf_fwrite (&byte, 1, 1, psf) ;
 
-		voc_write_header (psf, SF_TRUE) ;
+		return voc_write_header (psf, SF_TRUE) ;
 		} ;
 
 	return 0 ;

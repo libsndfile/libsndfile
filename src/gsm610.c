@@ -133,9 +133,13 @@ Need separate gsm_data structs for encode and decode.
 		} ;
 
 	if (psf->file.mode == SFM_READ)
-	{	if (psf->datalength % pgsm610->blocksize == 0)
+	{	/* Do not count what follows the data chunk as GSM blocks. */
+		if (psf->dataend > 0 && psf->datalength > psf->dataend - psf->dataoffset)
+			psf->datalength = psf->dataend - psf->dataoffset ;
+
+		if (psf->datalength % pgsm610->blocksize == 0)
 			pgsm610->blocks = psf->datalength / pgsm610->blocksize ;
-		else if (psf->datalength % pgsm610->blocksize == 1 && pgsm610->blocksize == GSM610_BLOCKSIZE)
+		else if (psf->datalength % pgsm610->blocksize == 1 && SF_CONTAINER (psf->sf.format) == SF_FORMAT_AIFF)
 		{	/*
 			**	Weird AIFF specific case.
 			**	AIFF chunks must be at an even offset from the start of file and
@@ -304,7 +308,7 @@ gsm610_read_i	(SF_PRIVATE *psf, int *ptr, sf_count_t len)
 	while (len > 0)
 	{	readcount = (len >= bufferlen) ? bufferlen : (int) len ;
 		count = gsm610_read_block (psf, pgsm610, sptr, readcount) ;
-		for (k = 0 ; k < readcount ; k++)
+		for (k = 0 ; k < count ; k++)
 			ptr [total + k] = arith_shift_left (sptr [k], 16) ;
 
 		total += count ;
@@ -333,7 +337,7 @@ gsm610_read_f	(SF_PRIVATE *psf, float *ptr, sf_count_t len)
 	while (len > 0)
 	{	readcount = (len >= bufferlen) ? bufferlen : (int) len ;
 		count = gsm610_read_block (psf, pgsm610, sptr, readcount) ;
-		for (k = 0 ; k < readcount ; k++)
+		for (k = 0 ; k < count ; k++)
 			ptr [total + k] = normfact * sptr [k] ;
 
 		total += count ;
@@ -362,7 +366,7 @@ gsm610_read_d	(SF_PRIVATE *psf, double *ptr, sf_count_t len)
 	while (len > 0)
 	{	readcount = (len >= bufferlen) ? bufferlen : (int) len ;
 		count = gsm610_read_block (psf, pgsm610, sptr, readcount) ;
-		for (k = 0 ; k < readcount ; k++)
+		for (k = 0 ; k < count ; k++)
 			ptr [total + k] = normfact * sptr [k] ;
 
 		total += count ;

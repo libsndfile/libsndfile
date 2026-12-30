@@ -447,7 +447,7 @@ xi_read_header (SF_PRIVATE *psf)
 
 	/* Currently, we can only handle 1 sample per file. */
 
-	if (sample_count > 2)
+	if (sample_count > 1)
 	{	psf_log_printf (psf, "*** Sample count is less than 16 but more than 1.\n") ;
 		psf_log_printf (psf, "  sample count : %d    sample_sizes [%d] : %d\n",
 						sample_count, sample_count - 1, sample_sizes [sample_count - 1]) ;

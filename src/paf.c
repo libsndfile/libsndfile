@@ -367,9 +367,7 @@ paf24_init (SF_PRIVATE *psf)
 	ppaf24->blocksize = PAF24_BLOCK_SIZE * ppaf24->channels ;
 
 	if (psf->file.mode == SFM_READ || psf->file.mode == SFM_RDWR)
-	{	paf24_read_block (psf, ppaf24) ;	/* Read first block. */
-
-		psf->read_short		= paf24_read_s ;
+	{	psf->read_short		= paf24_read_s ;
 		psf->read_int		= paf24_read_i ;
 		psf->read_float		= paf24_read_f ;
 		psf->read_double	= paf24_read_d ;
@@ -388,7 +386,7 @@ paf24_init (SF_PRIVATE *psf)
 	psf->filelength = psf_get_filelen (psf) ;
 	psf->datalength = psf->filelength - psf->dataoffset ;
 
-	if (psf->datalength % PAF24_BLOCK_SIZE)
+	if (psf->datalength % ppaf24->blocksize)
 	{	if (psf->file.mode == SFM_READ)
 			psf_log_printf (psf, "*** Warning : file seems to be truncated.\n") ;
 		ppaf24->max_blocks = psf->datalength / ppaf24->blocksize + 1 ;
@@ -404,6 +402,12 @@ paf24_init (SF_PRIVATE *psf)
 
 	psf->sf.frames = PAF24_SAMPLES_PER_BLOCK * ppaf24->max_blocks ;
 	ppaf24->sample_count = psf->sf.frames ;
+
+	/* Read first block. This needs sample_count, so do it last. */
+	if (psf->file.mode == SFM_READ || psf->file.mode == SFM_RDWR)
+	{	psf_fseek (psf, psf->dataoffset, SEEK_SET) ;
+		paf24_read_block (psf, ppaf24) ;
+		} ;
 
 	return 0 ;
 } /* paf24_init */
@@ -515,13 +519,15 @@ paf24_read (SF_PRIVATE *psf, PAF24_PRIVATE *ppaf24, int *ptr, int len)
 {	int	count, total = 0 ;
 
 	while (total < len)
-	{	if (ppaf24->read_block * PAF24_SAMPLES_PER_BLOCK >= ppaf24->sample_count)
-		{	memset (&(ptr [total]), 0, (len - total) * sizeof (int)) ;
-			return total ;
-			} ;
+	{	if (ppaf24->read_count >= PAF24_SAMPLES_PER_BLOCK)
+		{	/* The current block is used up. Stop if it was the last one. */
+			if (ppaf24->read_block * PAF24_SAMPLES_PER_BLOCK >= ppaf24->sample_count)
+			{	memset (&(ptr [total]), 0, (len - total) * sizeof (int)) ;
+				return total ;
+				} ;
 
-		if (ppaf24->read_count >= PAF24_SAMPLES_PER_BLOCK)
 			paf24_read_block (psf, ppaf24) ;
+			} ;
 
 		count = (PAF24_SAMPLES_PER_BLOCK - ppaf24->read_count) * ppaf24->channels ;
 		count = (len - total > count) ? count : len - total ;

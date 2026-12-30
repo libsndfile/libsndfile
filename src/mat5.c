@@ -504,6 +504,12 @@ skip_samplerate :
 	psf->dataoffset = psf_ftell (psf) ;
 	psf->datalength = psf->filelength - psf->dataoffset ;
 
+	/* The matrix says how big it is. Anything after it is not audio. */
+	if (size > 0 && size < psf->datalength)
+	{	psf->datalength = size ;
+		psf->dataend = psf->dataoffset + psf->datalength ;
+		} ;
+
 	return 0 ;
 } /* mat5_read_header */
 

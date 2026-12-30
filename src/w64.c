@@ -402,6 +402,14 @@ w64_read_header	(SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 	{	case WAVE_FORMAT_PCM :
 		case WAVE_FORMAT_EXTENSIBLE :
 					/* extensible might be FLOAT, MULAW, etc as well! */
+					if (format == WAVE_FORMAT_EXTENSIBLE && SF_CODEC (psf->sf.format) != 0)
+					{	psf->sf.format = SF_FORMAT_W64 | SF_CODEC (psf->sf.format) ;
+						if (SF_CODEC (psf->sf.format) == SF_FORMAT_MS_ADPCM)
+						{	*blockalign = wav_fmt->msadpcm.blockalign ;
+							*framesperblock = wav_fmt->msadpcm.samplesperblock ;
+							} ;
+						break ;
+						} ;
 					psf->sf.format = SF_FORMAT_W64 | u_bitwidth_to_subformat (psf->bytewidth * 8) ;
 					break ;
 

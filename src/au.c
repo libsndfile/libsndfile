@@ -318,6 +318,12 @@ au_read_header (SF_PRIVATE *psf)
 		return SFE_AU_EMBED_BAD_LEN ;
 		} ;
 
+	/* The data can not start inside the 24 byte header. */
+	if (au_fmt.dataoffset < AU_DATA_OFFSET)
+	{	psf_log_printf (psf, "  Data Offset : %d (should be >= %d)\n", au_fmt.dataoffset, AU_DATA_OFFSET) ;
+		return SFE_MALFORMED_FILE ;
+		} ;
+
 	data_end = (sf_count_t) au_fmt.dataoffset + (sf_count_t) au_fmt.datasize ;
 	if (psf->fileoffset > 0)
 	{	psf->filelength = data_end ;

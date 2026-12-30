@@ -434,7 +434,7 @@ caf_read_header (SF_PRIVATE *psf)
 			psf_log_printf (psf, "Have 0 marker at position %D (0x%x).\n", pos, pos) ;
 			break ;
 			} ;
-		if (chunk_size < 0)
+		if (chunk_size < 0 && ! (marker == data_MARKER && chunk_size == -1))
 		{	psf_log_printf (psf, "%M : %D *** Should be >= 0 ***\n", marker, chunk_size) ;
 			break ;
 			} ;
@@ -503,10 +503,12 @@ caf_read_header (SF_PRIVATE *psf)
 				if (chunk_size == -1)
 				{	psf_log_printf (psf, "%M : -1\n") ;
 					chunk_size = psf->filelength - psf->header.indx ;
+					psf->datalength = chunk_size ;
 					}
 				else if (psf->filelength > 0 && chunk_size > psf->filelength - psf->header.indx + 10)
-				{	psf_log_printf (psf, "%M : %D (should be %D)\n", marker, chunk_size, psf->filelength - psf->header.indx - 8) ;
-					psf->datalength = psf->filelength - psf->header.indx - 8 ;
+				{	/* The 4 bytes of the 'edit' field have been read already. */
+					psf_log_printf (psf, "%M : %D (should be %D)\n", marker, chunk_size, psf->filelength - psf->header.indx + 4) ;
+					psf->datalength = psf->filelength - psf->header.indx ;
 					}
 				else
 				{	psf_log_printf (psf, "%M : %D\n", marker, chunk_size) ;

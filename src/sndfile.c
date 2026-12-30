@@ -2990,7 +2990,9 @@ psf_close (SF_PRIVATE *psf)
 	if (psf->container_close)
 		error = psf->container_close (psf) ;
 
-	error = psf_fclose (psf) ;
+	/* Do not lose an error from the container. */
+	if ((k = psf_fclose (psf)) != 0)
+		error = k ;
 	psf_close_rsrc (psf) ;
 
 	/* For an ISO C compliant implementation it is ok to free a NULL pointer. */

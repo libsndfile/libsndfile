@@ -96,7 +96,7 @@ static int alac_encode_block (ALAC_PRIVATE *plac) ;
 static uint32_t alac_kuki_read (SF_PRIVATE * psf, uint32_t kuki_offset, uint8_t * kuki, size_t kuki_maxlen) ;
 
 static PAKT_INFO * alac_pakt_alloc (uint32_t initial_count) ;
-static PAKT_INFO * alac_pakt_read_decode (SF_PRIVATE * psf, uint32_t pakt_offset) ;
+static PAKT_INFO * alac_pakt_read_decode (SF_PRIVATE * psf, uint32_t pakt_offset, int64_t packets) ;
 static PAKT_INFO * alac_pakt_append (PAKT_INFO * info, uint32_t value) ;
 static uint8_t * alac_pakt_encode (const SF_PRIVATE *psf, uint32_t * pakt_size) ;
 static sf_count_t alac_pakt_block_offset (const PAKT_INFO *info, uint32_t block) ;
@@ -259,7 +259,7 @@ alac_reader_init (SF_PRIVATE *psf, const ALAC_DECODER_INFO * info)
 
 	if (plac->pakt_info != NULL)
 		free (plac->pakt_info) ;
-	plac->pakt_info = alac_pakt_read_decode (psf, info->pakt_offset) ;
+	plac->pakt_info = alac_pakt_read_decode (psf, info->pakt_offset, info->packets) ;
 
 	if (plac->pakt_info == NULL)
 	{	psf_log_printf (psf, "%s : alac_pkt_read() returns NULL.\n", __func__) ;
@@ -810,7 +810,7 @@ alac_pakt_append (PAKT_INFO * info, uint32_t value)
 } /* alac_pakt_append */
 
 static PAKT_INFO *
-alac_pakt_read_decode (SF_PRIVATE * psf, uint32_t UNUSED (pakt_offset))
+alac_pakt_read_decode (SF_PRIVATE * psf, uint32_t UNUSED (pakt_offset), int64_t packets)
 {	SF_CHUNK_INFO chunk_info ;
 	PAKT_INFO * info = NULL, * temp ;
 	uint8_t *pakt_data = NULL ;
@@ -859,6 +859,10 @@ alac_pakt_read_decode (SF_PRIVATE * psf, uint32_t UNUSED (pakt_offset))
 	for (bcount = 24 ; bcount < pakt_size && value != 0 ; )
 	{	uint8_t byte ;
 		int32_t count = 0 ;
+
+		/* Whatever follows the declared packets is padding. */
+		if (packets > 0 && info->count >= packets)
+			break ;
 
 		value = 0 ;
 		do
