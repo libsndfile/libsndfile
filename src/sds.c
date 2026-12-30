@@ -299,6 +299,10 @@ sds_read_header (SF_PRIVATE *psf, SDS_PRIVATE *psds)
 	psf_log_printf (psf, "Frames         : %d\n", blockcount * psds->samplesperblock) ;
 
 	/* Always Mono */
+	/* The header can not promise more frames than the blocks hold. */
+	if (psds->frames > blockcount * psds->samplesperblock)
+		psf->sf.frames = psds->frames = blockcount * psds->samplesperblock ;
+
 	psf->sf.channels = 1 ;
 	psf->sf.sections = 1 ;
 
