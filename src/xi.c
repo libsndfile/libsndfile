@@ -128,8 +128,12 @@ xi_open	(SF_PRIVATE *psf)
 */
 
 static int
-xi_close	(SF_PRIVATE * UNUSED (psf))
+xi_close	(SF_PRIVATE *psf)
 {
+	/* The sample size in the header is not known before the data is written. */
+	if (psf->file.mode == SFM_WRITE || psf->file.mode == SFM_RDWR)
+		xi_write_header (psf, SF_TRUE) ;
+
 	return 0 ;
 } /* xi_close */
 
@@ -305,7 +309,7 @@ xi_write_header (SF_PRIVATE *psf, int UNUSED (calc_length))
 	pxi->loop_begin = 0 ;
 	pxi->loop_end = 0 ;
 
-	psf_binheader_writef (psf, "et844", BHW8 (psf->sf.frames), BHW4 (pxi->loop_begin), BHW4 (pxi->loop_end)) ;
+	psf_binheader_writef (psf, "et844", BHW8 (psf->sf.frames * psf->bytewidth), BHW4 (pxi->loop_begin), BHW4 (pxi->loop_end)) ;
 
 	/* volume, fine tune, flags, pan, note, namelen */
 	psf_binheader_writef (psf, "111111", BHW1 (128), BHW1 (0), BHW1 (pxi->sample_flags), BHW1 (128), BHW1 (0), BHW1 (strlen (pxi->sample_name))) ;
