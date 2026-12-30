@@ -38,6 +38,10 @@ typedef struct
 
 	unsigned char	codes [IMA_OKI_ADPCM_CODE_LEN] ;
 	short 			pcm [IMA_OKI_ADPCM_PCM_LEN] ;
+
+	/* A decoded sample that did not fit into an odd sized read. */
+	int		have_pending ;
+	short	pending ;
 } IMA_OKI_ADPCM ;
 
 typedef enum
