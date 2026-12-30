@@ -1428,7 +1428,7 @@ aiff_write_header (SF_PRIVATE *psf, int calc_length)
 
 				/* Override standard value here.*/
 				bit_width = 16 ;
-				comm_frames = psf->sf.frames / AIFC_IMA4_SAMPLES_PER_BLOCK ;
+				comm_frames = (psf->sf.frames + AIFC_IMA4_SAMPLES_PER_BLOCK - 1) / AIFC_IMA4_SAMPLES_PER_BLOCK ;
 				break ;
 
 		default : return SFE_BAD_OPEN_FORMAT ;
