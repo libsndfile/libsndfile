@@ -505,8 +505,9 @@ caf_read_header (SF_PRIVATE *psf)
 					chunk_size = psf->filelength - psf->header.indx ;
 					}
 				else if (psf->filelength > 0 && chunk_size > psf->filelength - psf->header.indx + 10)
-				{	psf_log_printf (psf, "%M : %D (should be %D)\n", marker, chunk_size, psf->filelength - psf->header.indx - 8) ;
-					psf->datalength = psf->filelength - psf->header.indx - 8 ;
+				{	/* The 4 bytes of the 'edit' field have been read already. */
+					psf_log_printf (psf, "%M : %D (should be %D)\n", marker, chunk_size, psf->filelength - psf->header.indx + 4) ;
+					psf->datalength = psf->filelength - psf->header.indx ;
 					}
 				else
 				{	psf_log_printf (psf, "%M : %D\n", marker, chunk_size) ;
