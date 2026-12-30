@@ -135,7 +135,7 @@ Need separate gsm_data structs for encode and decode.
 	if (psf->file.mode == SFM_READ)
 	{	if (psf->datalength % pgsm610->blocksize == 0)
 			pgsm610->blocks = psf->datalength / pgsm610->blocksize ;
-		else if (psf->datalength % pgsm610->blocksize == 1 && pgsm610->blocksize == GSM610_BLOCKSIZE)
+		else if (psf->datalength % pgsm610->blocksize == 1 && SF_CONTAINER (psf->sf.format) == SF_FORMAT_AIFF)
 		{	/*
 			**	Weird AIFF specific case.
 			**	AIFF chunks must be at an even offset from the start of file and
