@@ -303,6 +303,7 @@ sds_read_header (SF_PRIVATE *psf, SDS_PRIVATE *psds)
 	if (psds->frames > blockcount * psds->samplesperblock)
 		psf->sf.frames = psds->frames = blockcount * psds->samplesperblock ;
 
+	/* Always Mono */
 	psf->sf.channels = 1 ;
 	psf->sf.sections = 1 ;
 
@@ -392,10 +393,16 @@ sds_write_header (SF_PRIVATE *psf, int calc_length)
 			return SFE_SDS_BAD_BIT_WIDTH ;
 		} ;
 
+	/* The sample period is a 21 bit field. */
+	if (psf->sf.samplerate <= 0 || 1000000000 / psf->sf.samplerate > SDS_MAX_21BIT)
+		return (psf->error = SFE_BAD_OPEN_FORMAT) ;
+
 	samp_period = SDS_INT_TO_3BYTE_ENCODE (1000000000 / psf->sf.samplerate) ;
 
 	psf_binheader_writef (psf, "e213", BHW2 (0), BHW1 (psds->bitwidth), BHW3 (samp_period)) ;
 
+	if (psds->total_written > SDS_MAX_21BIT)
+		psds->total_written = SDS_MAX_21BIT ;
 	data_length			= SDS_INT_TO_3BYTE_ENCODE (psds->total_written) ;
 	sustain_loop_start	= SDS_INT_TO_3BYTE_ENCODE (0) ;
 	sustain_loop_end	= SDS_INT_TO_3BYTE_ENCODE (0) ;
@@ -1012,6 +1019,12 @@ sds_write (SF_PRIVATE *psf, SDS_PRIVATE *psds, const int *ptr, int len)
 	{	count = psds->samplesperblock - psds->write_count ;
 		if (count > len - total)
 			count = len - total ;
+
+		/* The sample count in the header is a 21 bit field. */
+		if (count > SDS_MAX_21BIT - psds->write_block * psds->samplesperblock - psds->write_count)
+			count = SDS_MAX_21BIT - psds->write_block * psds->samplesperblock - psds->write_count ;
+		if (count <= 0)
+			break ;
 
 		memcpy (&(psds->write_samples [psds->write_count]), &(ptr [total]), count * sizeof (int)) ;
 		total += count ;
