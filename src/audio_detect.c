@@ -91,13 +91,13 @@ vote_for_format (VOTE * vote, const unsigned char * data, int datalen)
 		{	if (data [k] == 0 && data [k + 1] != 0)
 				vote->le_int_24_32 += 4 ;
 
-			if (data [2] != 0 && data [3] == 0)
+			else if (data [k + 2] != 0 && data [k + 3] == 0)
 				vote->le_int_24_32 += 4 ;
 
-			if (data [0] != 0 && data [3] > 0x43 && data [3] < 0x4B)
+			if (data [k] != 0 && data [k + 3] > 0x43 && data [k + 3] < 0x4B)
 				vote->le_float += 4 ;
 
-			if (data [3] != 0 && data [0] > 0x43 && data [0] < 0x4B)
+			if (data [k + 3] != 0 && data [k] > 0x43 && data [k] < 0x4B)
 				vote->be_float += 4 ;
 			} ;
 		} ;
