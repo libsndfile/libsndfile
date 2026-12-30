@@ -309,7 +309,7 @@ wavlike_read_fmt_chunk (SF_PRIVATE *psf, int fmtsize)
 				break ;
 
 		case WAVE_FORMAT_MPEGLAYER3 :
-				bytesread += psf_binheader_readf (psf, "24222", &(wav_fmt->mpeg3.extrabytes),
+				bytesread += psf_binheader_readf (psf, "224222", &(wav_fmt->mpeg3.extrabytes),
 					&(wav_fmt->mpeg3.id), &(wav_fmt->mpeg3.flags), &(wav_fmt->mpeg3.blocksize),
 					&(wav_fmt->mpeg3.samplesperblock), &(wav_fmt->mpeg3.codecdelay)) ;
 
