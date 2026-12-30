@@ -55,6 +55,7 @@ static void rf64_downgrade_test (const char *filename) ;
 static void rf64_downgrade_seek_test (const char *filename) ;
 static void rf64_long_file_downgrade_test (const char *filename) ;
 static void sds_partial_block_test (const char *filename, int format) ;
+static void sd2_rsrc_offset_test (const char *filename) ;
 
 int
 main (int argc, char *argv [])
@@ -197,6 +198,11 @@ main (int argc, char *argv [])
 		sds_partial_block_test ("partial_s8.sds", SF_FORMAT_SDS | SF_FORMAT_PCM_S8) ;
 		sds_partial_block_test ("partial_16.sds", SF_FORMAT_SDS | SF_FORMAT_PCM_16) ;
 		sds_partial_block_test ("partial_24.sds", SF_FORMAT_SDS | SF_FORMAT_PCM_24) ;
+		test_count++ ;
+		} ;
+
+	if (do_all || ! strcmp (argv [1], "sd2"))
+	{	sd2_rsrc_offset_test ("negative_offset.sd2") ;
 		test_count++ ;
 		} ;
 
@@ -651,3 +657,63 @@ sds_partial_block_test (const char *filename, int format)
 
 	return ;
 } /* sds_partial_block_test */
+
+static void
+sd2_rsrc_offset_test (const char *filename)
+{	static unsigned char rsrc [444] ;
+	static unsigned char data [64] ;
+
+	SNDFILE		*file ;
+	SF_INFO		sfinfo ;
+	FILE		*disk ;
+	char		rsrc_name [512] ;
+
+	print_test_name (__func__, filename) ;
+
+	/*
+	**	A resource fork header holds the data offset, the map offset, the data
+	**	length and the map length as four big endian 32 bit fields. The data
+	**	offset and the data length below both have the top bit set, so they
+	**	are negative, and the map offset is what the two of them add up to
+	**	once that addition has wrapped.
+	*/
+	memset (rsrc, 0, sizeof (rsrc)) ;
+
+	rsrc [0] = 0x80 ;							/* data offset = 0x80000000 */
+	rsrc [6] = 0x01 ;							/* map offset  = 0x00000100 */
+	rsrc [8] = 0x80 ; rsrc [10] = 0x01 ;		/* data length = 0x80000100 */
+	rsrc [15] = (unsigned char) (sizeof (rsrc) - 0x100) ;	/* map length */
+
+	rsrc [0x100 + 27] = 0x3C ;					/* string offset within the map */
+	rsrc [0x100 + 30] = 'S' ;
+	rsrc [0x100 + 31] = 'T' ;
+	rsrc [0x100 + 32] = 'R' ;
+	rsrc [0x100 + 33] = ' ' ;
+
+	snprintf (rsrc_name, sizeof (rsrc_name), "._%s", filename) ;
+
+	disk = fopen (rsrc_name, "wb") ;
+	exit_if_true (disk == NULL, "\n\nLine %d : fopen (%s) failed.\n", __LINE__, rsrc_name) ;
+	exit_if_true (fwrite (rsrc, 1, sizeof (rsrc), disk) != sizeof (rsrc), "\n\nLine %d : fwrite failed.\n", __LINE__) ;
+	fclose (disk) ;
+
+	/* The data fork only has to exist for the resource fork to be found. */
+	memset (data, 0, sizeof (data)) ;
+	disk = fopen (filename, "wb") ;
+	exit_if_true (disk == NULL, "\n\nLine %d : fopen (%s) failed.\n", __LINE__, filename) ;
+	exit_if_true (fwrite (data, 1, sizeof (data), disk) != sizeof (data), "\n\nLine %d : fwrite failed.\n", __LINE__) ;
+	fclose (disk) ;
+
+	sf_info_clear (&sfinfo) ;
+	file = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (file != NULL, "\n\nLine %d : sf_open should have failed.\n", __LINE__) ;
+
+	exit_if_true (string_in_log_buffer (NULL, "rsrc.data_offset") == SF_FALSE,
+		"\n\nLine %d : negative data offset was not rejected by the header parser.\n", __LINE__) ;
+
+	puts ("ok") ;
+	unlink (rsrc_name) ;
+	unlink (filename) ;
+
+	return ;
+} /* sd2_rsrc_offset_test */

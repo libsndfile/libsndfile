@@ -33,6 +33,7 @@
 #include	<stdlib.h>
 #include	<string.h>
 #include	<ctype.h>
+#include	<limits.h>
 
 #include	"sndfile.h"
 #include	"sfendian.h"
@@ -309,6 +310,18 @@ sd2_write_rsrc_fork (SF_PRIVATE *psf, int UNUSED (calc_length))
 /*------------------------------------------------------------------------------
 */
 
+/*
+**	The offsets stored in a resource fork are signed and come straight from
+**	the file, so adding to one can overflow. Return a negative offset in that
+**	case and let the range checks that follow reject it.
+*/
+static inline int
+rsrc_offset_add (int offset, int delta)
+{	if (offset < 0 || delta < 0 || offset > INT_MAX - delta)
+		return -1 ;
+	return offset + delta ;
+} /* rsrc_offset_add */
+
 static inline int
 read_rsrc_char (const SD2_RSRC *prsrc, int offset)
 {	const unsigned char * data = prsrc->rsrc_data ;
@@ -402,8 +415,8 @@ sd2_parse_rsrc_fork (SF_PRIVATE *psf)
 
 	if (rsrc.data_offset == 0x51607 && rsrc.map_offset == 0x20000)
 	{	psf_log_printf (psf, "Trying offset of 0x52 bytes.\n") ;
-		rsrc.data_offset = read_rsrc_int (&rsrc, 0x52 + 0) + 0x52 ;
-		rsrc.map_offset = read_rsrc_int (&rsrc, 0x52 + 4) + 0x52 ;
+		rsrc.data_offset = rsrc_offset_add (read_rsrc_int (&rsrc, 0x52 + 0), 0x52) ;
+		rsrc.map_offset = rsrc_offset_add (read_rsrc_int (&rsrc, 0x52 + 4), 0x52) ;
 		rsrc.data_length = read_rsrc_int (&rsrc, 0x52 + 8) ;
 		rsrc.map_length = read_rsrc_int (&rsrc, 0x52 + 12) ;
 		} ;
@@ -412,31 +425,31 @@ sd2_parse_rsrc_fork (SF_PRIVATE *psf)
 				"  data length : 0x%04X\n  map  length : 0x%04X\n",
 				rsrc.data_offset, rsrc.map_offset, rsrc.data_length, rsrc.map_length) ;
 
-	if (rsrc.data_offset > rsrc.rsrc_len)
-	{	psf_log_printf (psf, "Error : rsrc.data_offset (%d, 0x%x) > len\n", rsrc.data_offset, rsrc.data_offset) ;
+	if (rsrc.data_offset < 0 || rsrc.data_offset > rsrc.rsrc_len)
+	{	psf_log_printf (psf, "Error : rsrc.data_offset (%d, 0x%x) out of range\n", rsrc.data_offset, rsrc.data_offset) ;
 		error = SFE_SD2_BAD_DATA_OFFSET ;
 		goto parse_rsrc_fork_cleanup ;
 		} ;
 
-	if (rsrc.map_offset > rsrc.rsrc_len)
-	{	psf_log_printf (psf, "Error : rsrc.map_offset > len\n") ;
+	if (rsrc.map_offset < 0 || rsrc.map_offset > rsrc.rsrc_len)
+	{	psf_log_printf (psf, "Error : rsrc.map_offset out of range\n") ;
 		error = SFE_SD2_BAD_MAP_OFFSET ;
 		goto parse_rsrc_fork_cleanup ;
 		} ;
 
-	if (rsrc.data_length > rsrc.rsrc_len)
-	{	psf_log_printf (psf, "Error : rsrc.data_length > len\n") ;
+	if (rsrc.data_length < 0 || rsrc.data_length > rsrc.rsrc_len)
+	{	psf_log_printf (psf, "Error : rsrc.data_length out of range\n") ;
 		error = SFE_SD2_BAD_DATA_LENGTH ;
 		goto parse_rsrc_fork_cleanup ;
 		} ;
 
-	if (rsrc.map_length > rsrc.rsrc_len)
-	{	psf_log_printf (psf, "Error : rsrc.map_length > len\n") ;
+	if (rsrc.map_length < 0 || rsrc.map_length > rsrc.rsrc_len)
+	{	psf_log_printf (psf, "Error : rsrc.map_length out of range\n") ;
 		error = SFE_SD2_BAD_MAP_LENGTH ;
 		goto parse_rsrc_fork_cleanup ;
 		} ;
 
-	if (rsrc.data_offset + rsrc.data_length != rsrc.map_offset || rsrc.map_offset + rsrc.map_length != rsrc.rsrc_len)
+	if (rsrc.data_length != rsrc.map_offset - rsrc.data_offset || rsrc.map_length != rsrc.rsrc_len - rsrc.map_offset)
 	{	psf_log_printf (psf, "Error : This does not look like a MacOSX resource fork.\n") ;
 		error = SFE_SD2_BAD_RSRC ;
 		goto parse_rsrc_fork_cleanup ;
@@ -532,7 +545,7 @@ parse_str_rsrc (SF_PRIVATE *psf, SD2_RSRC * rsrc)
 			}
 		rsrc_id = read_rsrc_short (rsrc, id_offset) ;
 
-		data_offset = rsrc->data_offset + read_rsrc_int (rsrc, rsrc->item_offset + k * 12 + 4) ;
+		data_offset = rsrc_offset_add (rsrc->data_offset, read_rsrc_int (rsrc, rsrc->item_offset + k * 12 + 4)) ;
 		if (data_offset < 0 || data_offset > rsrc->rsrc_len)
 		{	psf_log_printf (psf, "Exiting parser on data offset of %d.\n", data_offset) ;
 			break ;
