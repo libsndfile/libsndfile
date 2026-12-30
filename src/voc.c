@@ -444,6 +444,12 @@ voc_write_header (SF_PRIVATE *psf, int calc_length)
 		psf->sf.frames = psf->datalength / ((sf_count_t) psf->bytewidth * psf->sf.channels) ;
 		} ;
 
+	/* The block length is a 24 bit field. */
+	if (psf->datalength + 12 > 0xFFFFFF)
+	{	psf_log_printf (psf, "*** Too much data for a VOC file : %D\n", psf->datalength) ;
+		return (psf->error = SFE_VOC_BAD_SECTIONS) ;
+		} ;
+
 	subformat = SF_CODEC (psf->sf.format) ;
 	/* Reset the current header length to zero. */
 	psf->header.ptr [0] = 0 ;
@@ -552,7 +558,7 @@ voc_close	(SF_PRIVATE *psf)
 		/* Write terminator */
 		psf_fwrite (&byte, 1, 1, psf) ;
 
-		voc_write_header (psf, SF_TRUE) ;
+		return voc_write_header (psf, SF_TRUE) ;
 		} ;
 
 	return 0 ;
