@@ -48,7 +48,7 @@
 
 int
 sfe_copy_data_fp (SNDFILE *outfile, SNDFILE *infile, int channels, int normalize)
-{	static double	data [BUFFER_LEN], max ;
+{	static double	data [BUFFER_LEN], max, norm_max ;
 	sf_count_t		frames, readcount, k ;
 
 	frames = BUFFER_LEN / channels ;
@@ -58,8 +58,11 @@ sfe_copy_data_fp (SNDFILE *outfile, SNDFILE *infile, int channels, int normalize
 	if (max != 0.0 && !isnormal (max)) /* neither subnormal, infinite, nor NaN */
 		return 1 ;
 
+	/* The plain maximum of integer data is not on the scale of 1.0. */
+	sf_command (infile, SFC_CALC_NORM_SIGNAL_MAX, &norm_max, sizeof (norm_max)) ;
+
 	/* Digital silence has nothing to scale. */
-	if (max == 0.0 || (!normalize && max < 1.0))
+	if (max == 0.0 || (!normalize && (max < 1.0 || norm_max <= 1.0)))
 	{	while (readcount > 0)
 		{	readcount = sf_readf_double (infile, data, frames) ;
 			sf_writef_double (outfile, data, readcount) ;
