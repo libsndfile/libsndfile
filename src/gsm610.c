@@ -133,7 +133,11 @@ Need separate gsm_data structs for encode and decode.
 		} ;
 
 	if (psf->file.mode == SFM_READ)
-	{	if (psf->datalength % pgsm610->blocksize == 0)
+	{	/* Do not count what follows the data chunk as GSM blocks. */
+		if (psf->dataend > 0 && psf->datalength > psf->dataend - psf->dataoffset)
+			psf->datalength = psf->dataend - psf->dataoffset ;
+
+		if (psf->datalength % pgsm610->blocksize == 0)
 			pgsm610->blocks = psf->datalength / pgsm610->blocksize ;
 		else if (psf->datalength % pgsm610->blocksize == 1 && SF_CONTAINER (psf->sf.format) == SF_FORMAT_AIFF)
 		{	/*
