@@ -431,7 +431,9 @@ wav_read_header	(SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 						if (psf->datalength + psf->dataoffset < psf->filelength)
 							psf->dataend = psf->datalength + psf->dataoffset ;
 
-						psf->datalength += chunk_size & 1 ;
+						/* Add the pad byte, but only if the file has it. */
+						if (psf->datalength + psf->dataoffset < psf->filelength)
+							psf->datalength += chunk_size & 1 ;
 						chunk_size = 0 ;
 						} ;
 
