@@ -884,7 +884,7 @@ string_hash32 (const char * str)
 {	uint32_t hash = 0x87654321 ;
 
 	while (str [0])
-	{	hash = hash * 333 + str [0] ;
+	{	hash = hash * 333 + (unsigned char) str [0] ;
 		str ++ ;
 		} ;
 
