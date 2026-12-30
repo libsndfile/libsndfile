@@ -40,7 +40,7 @@
 typedef struct
 {	int		bit_width, dwm_maxsize, max_delta, span ;
 	int		samplecount ;
-	int		bit_count, bits, last_delta_width, last_sample ;
+	int		bit_count, pad_count, bits, last_delta_width, last_sample ;
 	struct
 	{	int				index, end ;
 		unsigned char	buffer [256] ;
@@ -314,9 +314,6 @@ dwvw_decode_data (SF_PRIVATE *psf, DWVW_PRIVATE *pdwvw, int *ptr, int len)
 	{	/* If bit_count parameter is zero get the delta_width_modifier. */
 		delta_width_modifier = dwvw_decode_load_bits (psf, pdwvw, -1) ;
 
-		/* Check for end of input bit stream. Break loop if end. */
-		if (delta_width_modifier < 0 || (pdwvw->b.end == 0 && count == 0))
-			break ;
 
 		if (delta_width_modifier && dwvw_decode_load_bits (psf, pdwvw, 1))
 			delta_width_modifier = - delta_width_modifier ;
@@ -335,6 +332,14 @@ dwvw_decode_data (SF_PRIVATE *psf, DWVW_PRIVATE *pdwvw, int *ptr, int len)
 				delta = -delta ;
 			} ;
 
+		/*
+		**	Check for end of input bit stream. Break loop if end. The zero
+		**	bits shifted in after the end of the file are the last ones in
+		**	the reservoir, so if some of them were used this is not a sample.
+		*/
+		if (pdwvw->bit_count < pdwvw->pad_count)
+			break ;
+
 		/* Calculate the sample */
 		sample += delta ;
 
@@ -345,9 +350,6 @@ dwvw_decode_data (SF_PRIVATE *psf, DWVW_PRIVATE *pdwvw, int *ptr, int len)
 
 		/* Store the sample justifying to the most significant bit. */
 		ptr [count] = arith_shift_left (sample, 32 - pdwvw->bit_width) ;
-
-		if (pdwvw->b.end == 0 && pdwvw->bit_count == 0)
-			break ;
 		} ;
 
 	pdwvw->last_delta_width = delta_width ;
@@ -381,9 +383,9 @@ dwvw_decode_load_bits (SF_PRIVATE *psf, DWVW_PRIVATE *pdwvw, int bit_count)
 			pdwvw->b.index = 0 ;
 			} ;
 
-		/* Check for end of input stream. */
-		if (bit_count < 8 && pdwvw->b.end == 0)
-			return -1 ;
+		/* At the end of the input stream shift in zero bits and count them. */
+		if (pdwvw->b.end == 0)
+			pdwvw->pad_count += 8 ;
 
 		pdwvw->bits = arith_shift_left (pdwvw->bits, 8) ;
 
