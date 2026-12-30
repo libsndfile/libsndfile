@@ -74,6 +74,12 @@ audio_detect (SF_PRIVATE * psf, AUDIO_DETECT *ad, const unsigned char * data, in
 		return SF_FORMAT_PCM_32 ;
 		} ;
 
+	if (ad->endianness == SF_ENDIAN_BIG && vote.be_float > (3 * datalen) / 4)
+		return SF_FORMAT_FLOAT ;
+
+	if (ad->endianness == SF_ENDIAN_BIG && vote.be_int_24_32 > (3 * datalen) / 4)
+		return SF_FORMAT_PCM_32 ;
+
 	return 0 ;
 } /* data_detect */
 
@@ -93,6 +99,9 @@ vote_for_format (VOTE * vote, const unsigned char * data, int datalen)
 
 			if (data [2] != 0 && data [3] == 0)
 				vote->le_int_24_32 += 4 ;
+
+			if (data [k + 3] == 0 && data [k + 2] != 0)
+				vote->be_int_24_32 += 4 ;
 
 			if (data [0] != 0 && data [3] > 0x43 && data [3] < 0x4B)
 				vote->le_float += 4 ;

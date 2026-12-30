@@ -161,10 +161,18 @@ ima_close	(SF_PRIVATE *psf)
 	{	/*	If a block has been partially assembled, write it out
 		**	as the final block.
 		*/
-		if (pima->samplecount && pima->samplecount < pima->samplesperblock)
-			pima->encode_block (psf, pima) ;
+		int padding = 0 ;
 
-		psf->sf.frames = (sf_count_t) pima->samplesperblock * pima->blockcount / psf->sf.channels ;
+		if (pima->samplecount && pima->samplecount < pima->samplesperblock)
+		{	padding = pima->samplesperblock - pima->samplecount ;
+			pima->encode_block (psf, pima) ;
+			} ;
+
+		/* samplesperblock is in frames, so do not divide by the channels. */
+		psf->sf.frames = (sf_count_t) pima->samplesperblock * pima->blockcount ;
+
+		/* The last block is padded, but the padding is not part of the audio. */
+		psf->sf.frames -= padding ;
 		} ;
 
 	return 0 ;

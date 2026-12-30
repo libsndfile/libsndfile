@@ -329,6 +329,9 @@ typedef struct
 	** header.
 	*/
 	int rf64_downgrade ;
+
+	/* Frame count from the 'fact' chunk, zero if there is none. */
+	uint32_t fact_frames ;
 } WAVLIKE_PRIVATE ;
 
 #define		WAVLIKE_GSM610_BLOCKSIZE	65
