@@ -263,6 +263,9 @@ wav_open	(SF_PRIVATE *psf)
 
 		case SF_FORMAT_IMA_ADPCM :
 					error = wavlike_ima_init (psf, blockalign, framesperblock) ;
+					/* The last block is padded, the 'fact' chunk has the real count. */
+					if (psf->file.mode == SFM_READ && wpriv->fact_frames > 0 && wpriv->fact_frames < psf->sf.frames)
+						psf->sf.frames = wpriv->fact_frames ;
 					break ;
 
 		case SF_FORMAT_MS_ADPCM :
@@ -465,6 +468,7 @@ wav_read_header	(SF_PRIVATE *psf, int *blockalign, int *framesperblock)
 						psf_log_printf (psf, "%M : %u (should not be zero)\n", marker, chunk_size) ;
 
 					psf_log_printf (psf, "  frames  : %d\n", fact_chunk.frames) ;
+					wpriv->fact_frames = fact_chunk.frames ;
 					break ;
 
 			case PEAK_MARKER :
