@@ -23,6 +23,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include <errno.h>
+#include <limits.h>
 #include <inttypes.h>
 
 #include "common.h"
@@ -149,11 +150,60 @@ short_read_test (void)
 	puts ("ok") ;
 } /* short_read_test */
 
+static void
+oversized_binheader_read_test (void)
+{
+	SF_PRIVATE	sf_private, *psf ;
+	const char * filename = "oversized_read.bin" ;
+	char buf [8] ;
+	int i32 = 0x0a0b0c0d ;
+
+	print_test_name ("Testing oversized header read") ;
+
+	psf = &sf_private ;
+	memset (psf, 0, sizeof (sf_private)) ;
+
+	psf->file.mode = SFM_WRITE ;
+	snprintf (psf->file.path, sizeof (psf->file.path), "%s", filename) ;
+
+	if (psf_fopen (psf) != 0)
+	{	printf ("\n\nError : failed to open file '%s' for write.\n\n", filename) ;
+		exit (1) ;
+		} ;
+
+	psf_binheader_writef (psf, "E4", BHW4 (i32)) ;
+	psf_fwrite (psf->header.ptr, 1, psf->header.indx, psf) ;
+	free (psf->header.ptr) ;
+	psf_fclose (psf) ;
+
+	memset (psf, 0, sizeof (sf_private)) ;
+
+	psf->file.mode = SFM_READ ;
+	snprintf (psf->file.path, sizeof (psf->file.path), "%s", filename) ;
+
+	if (psf_fopen (psf) != 0)
+	{	printf ("\n\nError : failed to open file '%s' for read.\n\n", filename) ;
+		exit (1) ;
+		} ;
+
+	memset (buf, 0x5a, sizeof (buf)) ;
+
+	/* A size that does not fit in the signed length used by the header reader. */
+	psf_binheader_readf (psf, "b", buf, (size_t) INT_MAX + 1) ;
+
+	free (psf->header.ptr) ;
+	psf_fclose (psf) ;
+
+	remove (filename) ;
+	puts ("ok") ;
+} /* oversized_binheader_read_test */
+
 void
 test_conversions (void)
 {
 	conversion_test ('E') ;
 	conversion_test ('e') ;
 	short_read_test () ;
+	oversized_binheader_read_test () ;
 } /* test_conversion */
 

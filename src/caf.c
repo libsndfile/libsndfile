@@ -23,6 +23,7 @@
 #include	<string.h>
 #include	<ctype.h>
 #include	<math.h>
+#include	<limits.h>
 #include	<inttypes.h>
 
 #include	"sndfile.h"
@@ -573,8 +574,8 @@ caf_read_header (SF_PRIVATE *psf)
 					return SFE_MALFORMED_FILE ;
 					} ;
 				psf_log_printf (psf, "%M : %D\n", marker, chunk_size) ;
-				if (chunk_size > 4)
-					caf_read_strings (psf, chunk_size - 4) ;
+				if (chunk_size > 4 && (error = caf_read_strings (psf, chunk_size - 4)) != 0)
+					return error ;
 				break ;
 
 			default :
@@ -897,7 +898,12 @@ caf_read_strings (SF_PRIVATE * psf, sf_count_t chunk_size)
 	char *key, *value ;
 	uint32_t count, hash ;
 
-	if ((buf = malloc (chunk_size + 1)) == NULL)
+	if (chunk_size < 0 || chunk_size > INT_MAX)
+	{	psf_log_printf (psf, "*** Error : bad info chunk size %D.\n", chunk_size) ;
+		return (psf->error = SFE_MALFORMED_FILE) ;
+		} ;
+
+	if ((buf = malloc ((size_t) chunk_size + 1)) == NULL)
 		return (psf->error = SFE_MALLOC_FAILED) ;
 
 	psf_binheader_readf (psf, "E4b", &count, buf, (size_t) chunk_size) ;

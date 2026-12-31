@@ -873,25 +873,30 @@ psf_binheader_writef (SF_PRIVATE *psf, const char *format, ...)
 
 
 static int
-header_read (SF_PRIVATE *psf, void *ptr, int bytes)
-{	int count = 0 ;
+header_read (SF_PRIVATE *psf, void *ptr, size_t bytes)
+{	sf_count_t count = 0 ;
+	sf_count_t need ;
 
-	if (psf->header.indx + bytes >= psf->header.len && psf_bump_header_allocation (psf, bytes))
-		return count ;
+	if (bytes > (size_t) INT_MAX)
+		return 0 ;
 
-	if (psf->header.indx + bytes > psf->header.end)
-	{	count = psf_fread (psf->header.ptr + psf->header.end, 1, bytes - (psf->header.end - psf->header.indx), psf) ;
-		if (count != bytes - (int) (psf->header.end - psf->header.indx))
+	if (psf->header.indx + (sf_count_t) bytes >= psf->header.len && psf_bump_header_allocation (psf, (sf_count_t) bytes))
+		return 0 ;
+
+	if (psf->header.indx + (sf_count_t) bytes > psf->header.end)
+	{	need = (sf_count_t) bytes - (psf->header.end - psf->header.indx) ;
+		count = psf_fread (psf->header.ptr + psf->header.end, 1, need, psf) ;
+		if (count != need)
 		{	psf_log_printf (psf, "Error : psf_fread returned short count.\n") ;
-			return count ;
+			return (int) count ;
 			} ;
 		psf->header.end += count ;
 		} ;
 
 	memcpy (ptr, psf->header.ptr + psf->header.indx, bytes) ;
-	psf->header.indx += bytes ;
+	psf->header.indx += (sf_count_t) bytes ;
 
-	return bytes ;
+	return (int) bytes ;
 } /* header_read */
 
 static void
@@ -1032,8 +1037,9 @@ psf_binheader_readf (SF_PRIVATE *psf, char const *format, ...)
 	float			*floatptr ;
 	double			*doubleptr ;
 	char			c ;
-	int				byte_count = 0, count = 0 ;
+	int				byte_count = 0 ;
 	int				read_bytes = 0 ;
+	size_t			count = 0 ;
 
 	if (! format)
 		return psf_ftell (psf) ;
@@ -1158,6 +1164,11 @@ psf_binheader_readf (SF_PRIVATE *psf, char const *format, ...)
 			case 'b' : /* Raw bytes */
 					charptr = va_arg (argptr, char*) ;
 					count = va_arg (argptr, size_t) ;
+					if (count > (size_t) INT_MAX)
+					{	psf_log_printf (psf, "Header read size exceeds INT_MAX. Aborting.\n") ;
+						psf->error = SFE_MALFORMED_FILE ;
+						goto done ;
+						} ;
 					memset (charptr, 0, count) ;
 					read_bytes = header_read (psf, charptr, count) ;
 					break ;
@@ -1165,12 +1176,17 @@ psf_binheader_readf (SF_PRIVATE *psf, char const *format, ...)
 			case 'G' :
 					charptr = va_arg (argptr, char*) ;
 					count = va_arg (argptr, size_t) ;
+					if (count > (size_t) INT_MAX)
+					{	psf_log_printf (psf, "Header read size exceeds INT_MAX. Aborting.\n") ;
+						psf->error = SFE_MALFORMED_FILE ;
+						goto done ;
+						} ;
 					memset (charptr, 0, count) ;
 
-					if (psf->header.indx + count >= psf->header.len && psf_bump_header_allocation (psf, count))
+					if (psf->header.indx + (sf_count_t) count >= psf->header.len && psf_bump_header_allocation (psf, (sf_count_t) count))
 						break ;
 
-					read_bytes = header_gets (psf, charptr, count) ;
+					read_bytes = header_gets (psf, charptr, (int) count) ;
 					break ;
 
 			case 'z' :
@@ -1187,14 +1203,14 @@ psf_binheader_readf (SF_PRIVATE *psf, char const *format, ...)
 
 			case 'p' :	/* Seek to position from start. */
 					count = va_arg (argptr, size_t) ;
-					header_seek (psf, count, SEEK_SET) ;
-					byte_count = count ;
+					header_seek (psf, (int) count, SEEK_SET) ;
+					byte_count = (int) count ;
 					break ;
 
 			case 'j' :	/* Seek to position from current position. */
 					count = va_arg (argptr, size_t) ;
-					header_seek (psf, count, SEEK_CUR) ;
-					read_bytes = count ;
+					header_seek (psf, (int) count, SEEK_CUR) ;
+					read_bytes = (int) count ;
 					break ;
 
 			case '!' : /* Clear buffer, forcing re-read. */
@@ -1217,6 +1233,7 @@ psf_binheader_readf (SF_PRIVATE *psf, char const *format, ...)
 
 		} ;	/*end while*/
 
+done :
 	va_end (argptr) ;
 
 	return byte_count ;
