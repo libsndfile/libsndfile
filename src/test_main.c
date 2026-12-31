@@ -52,6 +52,7 @@ main (void)
 	test_float_convert () ;
 	test_float_nonfinite () ;
 	test_double_convert () ;
+	test_double_nonfinite () ;
 
 	test_log_printf () ;
 	test_binheader_writef () ;
