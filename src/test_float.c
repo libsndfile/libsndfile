@@ -177,3 +177,68 @@ test_double_convert (void)
 	puts ("ok") ;
 } /* test_double_convert */
 
+static int
+double_nonfinite_equal (double a, double b)
+{	if (signbit (a) != signbit (b))
+		return 0 ;
+
+	if (isnan (a) || isnan (b))
+		return isnan (a) && isnan (b) ;
+
+	return a == b ;
+} /* double_nonfinite_equal */
+
+void
+test_double_nonfinite (void)
+{	const struct
+	{	double value ;
+		unsigned char le [8] ;
+		unsigned char be [8] ;
+	} data [] =
+	{	{	INFINITY,			{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x7F },	{ 0x7F, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
+		{	-INFINITY,			{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0xFF },	{ 0xFF, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
+		{	copysign (NAN, 1.0),	{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x7F },	{ 0x7F, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
+		{	copysign (NAN, -1.0),	{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0xFF },	{ 0xFF, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
+		} ;
+
+	int k ;
+
+	print_test_name (__func__) ;
+
+	for (k = 0 ; k < ARRAY_LEN (data) ; k++)
+	{	unsigned char bytes [8] ;
+		double test ;
+
+		double64_le_write (data [k].value, bytes) ;
+
+		if (memcmp (bytes, data [k].le, sizeof (bytes)) != 0)
+		{	printf ("\n\nLine %d : Test %d, little endian bytes mismatch.\n\n", __LINE__, k) ;
+			exit (1) ;
+			} ;
+
+		test = double64_le_read (bytes) ;
+
+		if (! double_nonfinite_equal (test, data [k].value))
+		{	printf ("\n\nLine %d : Test %d, little endian error %.15g -> %.15g.\n\n", __LINE__, k, data [k].value, test) ;
+			exit (1) ;
+			} ;
+
+		double64_be_write (data [k].value, bytes) ;
+
+		if (memcmp (bytes, data [k].be, sizeof (bytes)) != 0)
+		{	printf ("\n\nLine %d : Test %d, big endian bytes mismatch.\n\n", __LINE__, k) ;
+			exit (1) ;
+			} ;
+
+		test = double64_be_read (bytes) ;
+
+		if (! double_nonfinite_equal (test, data [k].value))
+		{	printf ("\n\nLine %d : Test %d, big endian error %.15g -> %.15g.\n\n", __LINE__, k, data [k].value, test) ;
+			exit (1) ;
+			} ;
+
+		} ;
+
+	puts ("ok") ;
+} /* test_double_nonfinite */
+
