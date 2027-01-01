@@ -469,18 +469,18 @@ unused buffer space is filled by zeroes.
 ## File Write Functions {#write}
 
 ```c
-sf_count_t sf_write_short  (SNDFILE *sndfile, short *ptr, sf_count_t items) ;
-sf_count_t sf_write_int    (SNDFILE *sndfile, int *ptr, sf_count_t items) ;
-sf_count_t sf_write_float  (SNDFILE *sndfile, float *ptr, sf_count_t items) ;
-sf_count_t sf_write_double (SNDFILE *sndfile, double *ptr, sf_count_t items) ;
+sf_count_t sf_write_short  (SNDFILE *sndfile, const short *ptr, sf_count_t items) ;
+sf_count_t sf_write_int    (SNDFILE *sndfile, const int *ptr, sf_count_t items) ;
+sf_count_t sf_write_float  (SNDFILE *sndfile, const float *ptr, sf_count_t items) ;
+sf_count_t sf_write_double (SNDFILE *sndfile, const double *ptr, sf_count_t items) ;
 ```
 
 {: #writef}
 ```c
-sf_count_t sf_writef_short  (SNDFILE *sndfile, short *ptr, sf_count_t frames) ;
-sf_count_t sf_writef_int    (SNDFILE *sndfile, int *ptr, sf_count_t frames) ;
-sf_count_t sf_writef_float  (SNDFILE *sndfile, float *ptr, sf_count_t frames) ;
-sf_count_t sf_writef_double (SNDFILE *sndfile, double *ptr, sf_count_t frames) ;
+sf_count_t sf_writef_short  (SNDFILE *sndfile, const short *ptr, sf_count_t frames) ;
+sf_count_t sf_writef_int    (SNDFILE *sndfile, const int *ptr, sf_count_t frames) ;
+sf_count_t sf_writef_float  (SNDFILE *sndfile, const float *ptr, sf_count_t frames) ;
+sf_count_t sf_writef_double (SNDFILE *sndfile, const double *ptr, sf_count_t frames) ;
 ```
 
 The file write functions write the data in the array pointed to by ptr to the
@@ -505,7 +505,7 @@ parameter).
 
 ```c
 sf_count_t sf_read_raw  (SNDFILE *sndfile, void *ptr, sf_count_t bytes) ;
-sf_count_t sf_write_raw (SNDFILE *sndfile, void *ptr, sf_count_t bytes) ;
+sf_count_t sf_write_raw (SNDFILE *sndfile, const void *ptr, sf_count_t bytes) ;
 ```
 
 **Note:** Unless you are writing an external decoder/encode that uses libsndfile
