@@ -286,6 +286,11 @@ mat4_read_header (SF_PRIVATE *psf)
 		return SFE_CHANNEL_COUNT ;
 		} ;
 
+	if (cols < 0)
+	{	psf_log_printf (psf, "*** Error : negative frame count %d.\n", cols) ;
+		return SFE_MALFORMED_FILE ;
+		} ;
+
 	psf->sf.channels	= rows ;
 	psf->sf.frames		= cols ;
 
@@ -321,8 +326,8 @@ mat4_read_header (SF_PRIVATE *psf)
 		} ;
 
 	/* rows and cols are 32 bit values taken from the file. Now that rows has
-	** been checked to be in the range [1, SF_MAX_CHANNELS] the product cannot
-	** overflow sf_count_t. */
+	** been checked to be in the range [1, SF_MAX_CHANNELS] and cols is
+	** non-negative, the product cannot overflow sf_count_t. */
 	datasize = (sf_count_t) rows * (sf_count_t) cols * psf->bytewidth ;
 
 	if ((psf->filelength - psf->dataoffset) < datasize)
@@ -332,7 +337,9 @@ mat4_read_header (SF_PRIVATE *psf)
 	else if ((psf->filelength - psf->dataoffset) > datasize)
 		psf->dataend = psf->dataoffset + datasize ;
 
-	psf->datalength = psf->filelength - psf->dataoffset - psf->dataend ;
+	psf->datalength = psf->filelength - psf->dataoffset ;
+	if (psf->dataend)
+		psf->datalength -= psf->filelength - psf->dataend ;
 
 	psf->sf.sections = 1 ;
 
