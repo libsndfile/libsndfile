@@ -932,6 +932,88 @@ alac_short_kuki_test (void)
 	puts ("ok") ;
 } /* alac_short_kuki_test */
 
+static void
+mat4_negative_frames_test (void)
+{	static const unsigned char mat4_base [] =
+	{	/* MAT4_LE_DOUBLE, rows=1, cols=1, imag=0 */
+		0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+		0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		/* namesize=11, "samplerate\0" */
+		0x0B, 0x00, 0x00, 0x00,
+		's', 'a', 'm', 'p', 'l', 'e', 'r', 'a', 't', 'e', 0x00,
+		/* double 44100.0 (LE) */
+		0x00, 0x00, 0x00, 0x00, 0x80, 0x88, 0xE5, 0x40,
+		/* MAT4_LE_PCM_16, rows=1, cols=2, imag=0 */
+		0x1E, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+		0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		/* namesize=9, "wavedata\0" */
+		0x09, 0x00, 0x00, 0x00,
+		'w', 'a', 'v', 'e', 'd', 'a', 't', 'a', 0x00,
+		/* 2 PCM-16 frames + 8 trailing bytes */
+		0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		} ;
+
+	const char		*filename = "neg_frames.mat4" ;
+	unsigned char	buf [sizeof (mat4_base)] ;
+	SNDFILE			*sndfile ;
+	SF_INFO			sfinfo ;
+
+	print_test_name (__func__, filename) ;
+
+	/* Valid MAT4 file with trailing bytes opens with the declared frame count. */
+	dump_data_to_file (filename, mat4_base, sizeof (mat4_base)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile == NULL,
+		"\n\nLine %d : sf_open ('%s') failed : %s\n", __LINE__, filename, sf_strerror (NULL)
+		) ;
+	exit_if_true (sfinfo.frames != 2,
+		"\n\nLine %d : expected 2 frames, got %ld.\n", __LINE__, (long) sfinfo.frames
+		) ;
+	sf_close (sndfile) ;
+
+	/* cols = -1 makes dataend fall just inside the header (positive, < dataoffset). */
+	memcpy (buf, mat4_base, sizeof (buf)) ;
+	buf [47] = 0xFF ;
+	buf [48] = 0xFF ;
+	buf [49] = 0xFF ;
+	buf [50] = 0xFF ;
+	dump_data_to_file (filename, buf, sizeof (buf)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with cols == -1 should have failed.\n", __LINE__, filename
+		) ;
+	exit_if_true (sf_error (NULL) != SF_ERR_MALFORMED_FILE,
+		"\n\nLine %d : expected SF_ERR_MALFORMED_FILE for cols == -1, got %d (%s).\n",
+		__LINE__, sf_error (NULL), sf_strerror (NULL)
+		) ;
+
+	/* cols = -1000 makes dataend negative so pcm_init() ignores it and succeeds. */
+	buf [47] = 0x18 ;
+	buf [48] = 0xFC ;
+	buf [49] = 0xFF ;
+	buf [50] = 0xFF ;
+	dump_data_to_file (filename, buf, sizeof (buf)) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sndfile = sf_open (filename, SFM_READ, &sfinfo) ;
+	exit_if_true (sndfile != NULL,
+		"\n\nLine %d : sf_open ('%s') with cols == -1000 should have failed.\n", __LINE__, filename
+		) ;
+	exit_if_true (sf_error (NULL) != SF_ERR_MALFORMED_FILE,
+		"\n\nLine %d : expected SF_ERR_MALFORMED_FILE for cols == -1000, got %d (%s).\n",
+		__LINE__, sf_error (NULL), sf_strerror (NULL)
+		) ;
+
+	unlink (filename) ;
+
+	puts ("ok") ;
+} /* mat4_negative_frames_test */
+
 int
 main (void)
 {
@@ -954,6 +1036,7 @@ main (void)
 	caf_zero_channels_test () ;
 	alac_bad_params_test () ;
 	alac_short_kuki_test () ;
+	mat4_negative_frames_test () ;
 
 	return 0 ;
 } /* main */
