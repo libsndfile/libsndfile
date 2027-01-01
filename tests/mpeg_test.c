@@ -485,6 +485,44 @@ mpeg_stereo_seek_test (const char * filename, int format)
 	unlink (filename) ;
 } /* mpeg_stereo_seek_test */
 
+static void
+mpeg_compression_level_test (void)
+{	const char * filename = "mpeg_compression_level.mp3" ;
+
+	SNDFILE * file ;
+	SF_INFO sfinfo ;
+	double quality ;
+	int mode ;
+
+	print_test_name (__func__, filename) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = SAMPLE_RATE ;
+
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, __LINE__) ;
+
+	mode = SF_BITRATE_MODE_VARIABLE ;
+	exit_if_true (sf_command (file, SFC_SET_BITRATE_MODE, &mode, sizeof (mode)) != SF_TRUE,
+		"\n\nLine %d : Setting the bitrate mode failed.\n\n", __LINE__) ;
+
+	quality = 1.0 ;
+	exit_if_true (sf_command (file, SFC_SET_COMPRESSION_LEVEL, &quality, sizeof (quality)) != SF_TRUE,
+		"\n\nLine %d : Setting compression level 1.0 in VBR mode failed.\n\n", __LINE__) ;
+
+	quality = 0.0 ;
+	exit_if_true (sf_command (file, SFC_SET_COMPRESSION_LEVEL, &quality, sizeof (quality)) != SF_TRUE,
+		"\n\nLine %d : Setting compression level 0.0 in VBR mode failed.\n\n", __LINE__) ;
+
+	gen_windowed_sine_float (data_out.f, ARRAY_LEN (data_out.f), 0.95) ;
+	test_write_float_or_die (file, 0, data_out.f, ARRAY_LEN (data_out.f), __LINE__) ;
+	sf_close (file) ;
+
+	puts ("ok") ;
+	unlink (filename) ;
+} /* mpeg_compression_level_test */
+
 
 int
 main (void)
@@ -496,6 +534,7 @@ main (void)
 		mpeg_double_test () ;
 		mpeg_hostile_float_test () ;
 		mpeg_hostile_double_test () ;
+		mpeg_compression_level_test () ;
 
 		mpeg_stereo_seek_test ("mpeg_seek.mp3", SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III) ;
 		}
