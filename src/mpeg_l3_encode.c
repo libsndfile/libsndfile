@@ -208,7 +208,8 @@ mpeg_l3_encoder_set_quality (SF_PRIVATE *psf, double compression)
 
 	bitrate_mode = mpeg_l3_encoder_get_bitrate_mode (psf) ;
 	if (bitrate_mode == SF_BITRATE_MODE_VARIABLE)
-	{	ret = lame_set_VBR_quality (pmpeg->lamef, compression * 10.0) ;
+	{	/* LAME rejects VBR qualities above 9.999. */
+		ret = lame_set_VBR_quality (pmpeg->lamef, SF_MIN (compression * 10.0, 9.999)) ;
 		}
 	else
 	{	/* Choose a bitrate. */
@@ -258,7 +259,9 @@ mpeg_l3_encoder_set_bitrate_mode (SF_PRIVATE *psf, int mode)
 		} ;
 
 	if (lame_set_VBR (pmpeg->lamef, vbr_mode) == LAME_OKAY)
-	{	/* Re-evaluate the compression setting. */
+	{	/* Re-evaluate the compression setting if one has been set. */
+		if (pmpeg->compression < 0.0)
+			return SF_TRUE ;
 		return mpeg_l3_encoder_set_quality (psf, pmpeg->compression) ;
 		} ;
 
