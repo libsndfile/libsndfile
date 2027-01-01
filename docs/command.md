@@ -1977,9 +1977,9 @@ The bitrate mode is one of:
 
 | Name                     | Value | Description       |
 |:-------------------------|:------|:------------------|
-| SF_BITRATE_MODE_CONSTANT | 800   | Constant bitrate. |
-| SF_BITRATE_MODE_AVERAGE  | 801   | Average bitrate.  |
-| SF_BITRATE_MODE_VARIABLE | 802   | Variable bitrate. |
+| SF_BITRATE_MODE_CONSTANT | 0     | Constant bitrate. |
+| SF_BITRATE_MODE_AVERAGE  | 1     | Average bitrate.  |
+| SF_BITRATE_MODE_VARIABLE | 2     | Variable bitrate. |
 
 ### Parameters
 
@@ -2007,9 +2007,9 @@ The bitrate mode is one of:
 
 | Name                     | Value | Description       |
 |:-------------------------|:------|:------------------|
-| SF_BITRATE_MODE_CONSTANT | 800   | Constant bitrate. |
-| SF_BITRATE_MODE_AVERAGE  | 801   | Average bitrate.  |
-| SF_BITRATE_MODE_VARIABLE | 802   | Variable bitrate. |
+| SF_BITRATE_MODE_CONSTANT | 0     | Constant bitrate. |
+| SF_BITRATE_MODE_AVERAGE  | 1     | Average bitrate.  |
+| SF_BITRATE_MODE_VARIABLE | 2     | Variable bitrate. |
 
 ### Parameters
 
