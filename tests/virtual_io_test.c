@@ -20,6 +20,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <inttypes.h>
 
 #include <fcntl.h>
 #include <math.h>
@@ -34,6 +35,7 @@
 static void vio_test (const char *fname, int format) ;
 static void vio_empty_chunk_test (void) ;
 static void vio_short_read_test (const char *fname, int format) ;
+static void vio_partial_ogg_test (void) ;
 
 int
 main (void)
@@ -47,6 +49,7 @@ main (void)
 	/* One of the two hits the byte swapping path on any host. */
 	vio_short_read_test ("pcm16.aiff", SF_FORMAT_AIFF | SF_FORMAT_PCM_16) ;
 	vio_short_read_test ("pcm16.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_16) ;
+	vio_partial_ogg_test () ;
 
 	return 0 ;
 } /* main */
@@ -372,3 +375,149 @@ vio_short_read_test (const char *fname, int format)
 
 	puts ("ok") ;
 } /* vio_short_read_test */
+
+typedef struct
+{	unsigned char data [256 * 1024] ;
+	sf_count_t length, read_limit, offset ;
+} PARTIAL_VIO_DATA ;
+
+static sf_count_t
+pvget_filelen (void *user_data)
+{	(void) user_data ;
+	return 0 ;
+} /* pvget_filelen */
+
+static sf_count_t
+pvseek (sf_count_t offset, int whence, void *user_data)
+{	PARTIAL_VIO_DATA *pv = (PARTIAL_VIO_DATA *) user_data ;
+
+	switch (whence)
+	{	case SEEK_SET :
+			pv->offset = offset ;
+			break ;
+
+		case SEEK_CUR :
+			pv->offset += offset ;
+			break ;
+
+		case SEEK_END :
+			pv->offset = pv->read_limit + offset ;
+			break ;
+
+		default :
+			break ;
+		} ;
+
+	return pv->offset ;
+} /* pvseek */
+
+static sf_count_t
+pvread (void *ptr, sf_count_t count, void *user_data)
+{	PARTIAL_VIO_DATA *pv = (PARTIAL_VIO_DATA *) user_data ;
+
+	if (pv->offset >= pv->read_limit)
+		return 0 ;
+
+	if (pv->offset + count > pv->read_limit)
+		count = pv->read_limit - pv->offset ;
+
+	memcpy (ptr, pv->data + pv->offset, (size_t) count) ;
+	pv->offset += count ;
+
+	return count ;
+} /* pvread */
+
+static sf_count_t
+pvtell (void *user_data)
+{	PARTIAL_VIO_DATA *pv = (PARTIAL_VIO_DATA *) user_data ;
+
+	return pv->offset ;
+} /* pvtell */
+
+static void
+vio_partial_ogg_test (void)
+{	static PARTIAL_VIO_DATA pv ;
+	static short data [4096] ;
+	static short out [4096] ;
+	const char *filename = "vio_partial.ogg" ;
+	SF_VIRTUAL_IO vio ;
+	SNDFILE *file ;
+	SF_INFO sfinfo ;
+	sf_count_t total, n ;
+	FILE *raw ;
+	int k, m ;
+
+	print_test_name ("virtual i/o partial Ogg test", "ogg") ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = SF_FORMAT_OGG | SF_FORMAT_VORBIS ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = 44100 ;
+
+	file = sf_open (filename, SFM_WRITE, &sfinfo) ;
+	if (file == NULL)
+	{	printf ("\n\nLine %d : sf_open write failed : %s\n", __LINE__, sf_strerror (NULL)) ;
+		exit (1) ;
+		} ;
+
+	for (k = 0 ; k < 80 ; k++)
+	{	for (m = 0 ; m < ARRAY_LEN (data) ; m++)
+			data [m] = (short) ((m * 17 + k * 23) % 1000) ;
+
+		if (sf_writef_short (file, data, ARRAY_LEN (data)) != ARRAY_LEN (data))
+		{	printf ("\n\nLine %d : short write.\n", __LINE__) ;
+			exit (1) ;
+			} ;
+		} ;
+
+	sf_close (file) ;
+
+	raw = fopen (filename, "rb") ;
+	if (raw == NULL)
+	{	printf ("\n\nLine %d : could not reopen '%s'.\n", __LINE__, filename) ;
+		exit (1) ;
+		} ;
+	pv.length = (sf_count_t) fread (pv.data, 1, sizeof (pv.data), raw) ;
+	fclose (raw) ;
+	remove (filename) ;
+
+	if (pv.length < 1000)
+	{	printf ("\n\nLine %d : Ogg file is too short (%" PRId64 " bytes).\n", __LINE__, pv.length) ;
+		exit (1) ;
+		} ;
+
+	vio.get_filelen = pvget_filelen ;
+	vio.seek = pvseek ;
+	vio.read = pvread ;
+	vio.write = NULL ;
+	vio.tell = pvtell ;
+
+	/* Expose only part of the encoded stream for the first read. */
+	pv.offset = 0 ;
+	pv.read_limit = pv.length * 2 / 3 ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = sf_open_virtual (&vio, SFM_READ, &sfinfo, &pv) ;
+	if (file == NULL)
+	{	printf ("\n\nLine %d : sf_open_virtual read failed : %s\n", __LINE__, sf_strerror (NULL)) ;
+		exit (1) ;
+		} ;
+
+	total = 0 ;
+	while ((n = sf_readf_short (file, out, ARRAY_LEN (out))) > 0)
+		total += n ;
+
+	/* The rest of the stream is now available. */
+	pv.read_limit = pv.length ;
+	while ((n = sf_readf_short (file, out, ARRAY_LEN (out))) > 0)
+		total += n ;
+
+	sf_close (file) ;
+
+	if (total != 80 * (sf_count_t) ARRAY_LEN (data))
+	{	printf ("\n\nLine %d : read %" PRId64 " frames, should be %d.\n", __LINE__, total, 80 * (int) ARRAY_LEN (data)) ;
+		exit (1) ;
+		} ;
+
+	puts ("ok") ;
+} /* vio_partial_ogg_test */
