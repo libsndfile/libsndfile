@@ -1490,6 +1490,11 @@ sf_command	(SNDFILE *sndfile, int command, void *data, int datasize)
 			latency = *((double *) data) ;
 			return sf_command (sndfile, SFC_SET_OGG_PAGE_LATENCY, &latency, sizeof (latency)) ;
 
+		case SFC_GET_BITRATE_MODE :
+			if (SF_CONTAINER (psf->sf.format) == SF_FORMAT_MPEG && psf->command)
+				return psf->command (psf, command, data, datasize) ;
+			return -1 ;
+
 		default :
 			/* Must be a file specific command. Pass it on. */
 			if (psf->command)

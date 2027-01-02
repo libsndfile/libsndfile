@@ -57,6 +57,7 @@ static	void	aiff_comm_after_chan_test	(const char *filename, const unsigned char
 static	void	current_sf_info_test	(const char *filename) ;
 static	void	raw_needs_endswap_test	(const char *filename, int filetype) ;
 static	void	byterate_test			(const char *filename) ;
+static	void	bitrate_mode_test		(const char *filename, int filetype) ;
 
 static	void	broadcast_test			(const char *filename, int filetype) ;
 static	void	broadcast_rdwr_test		(const char *filename, int filetype) ;
@@ -165,6 +166,7 @@ main (int argc, char *argv [])
 		printf ("           cart    - test set/get of SF_CART_INFO.\n") ;
 		printf ("           rawend  - test SFC_RAW_NEEDS_ENDSWAP.\n") ;
 		printf ("           byterate - test sf_current_byterate.\n") ;
+		printf ("           bitrate - test SFC_GET_BITRATE_MODE.\n") ;
 		printf ("           all     - perform all tests\n") ;
 		exit (1) ;
 		} ;
@@ -297,6 +299,12 @@ main (int argc, char *argv [])
 
 	if (do_all || strcmp (argv [1], "byterate") == 0)
 	{	byterate_test ("byterate.wav") ;
+		test_count ++ ;
+		} ;
+
+	if (do_all || strcmp (argv [1], "bitrate") == 0)
+	{	bitrate_mode_test ("bitrate.raw", SF_FORMAT_RAW | SF_FORMAT_PCM_16) ;
+		bitrate_mode_test ("bitrate.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_16) ;
 		test_count ++ ;
 		} ;
 
@@ -2147,3 +2155,41 @@ byterate_test (const char *filename)
 	unlink (filename) ;
 	puts ("ok") ;
 } /* byterate_test */
+
+static void
+bitrate_mode_test (const char *filename, int filetype)
+{	SNDFILE	*file ;
+	SF_INFO	sfinfo ;
+	short	data [16] ;
+	int		mode ;
+
+	print_test_name (__func__, filename) ;
+
+	memset (data, 0, sizeof (data)) ;
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format		= filetype ;
+	sfinfo.samplerate	= 44100 ;
+	sfinfo.channels		= 1 ;
+
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_TRUE, __LINE__) ;
+	mode = sf_command (file, SFC_GET_BITRATE_MODE, NULL, 0) ;
+	exit_if_true (mode != -1,
+		"\n\nLine %d : SFC_GET_BITRATE_MODE on write returned %d, should be -1.\n\n", __LINE__, mode) ;
+	sf_writef_short (file, data, ARRAY_LEN (data)) ;
+	sf_close (file) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	if ((filetype & SF_FORMAT_TYPEMASK) == SF_FORMAT_RAW)
+	{	sfinfo.format = filetype ;
+		sfinfo.samplerate = 44100 ;
+		sfinfo.channels = 1 ;
+		} ;
+	file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_TRUE, __LINE__) ;
+	mode = sf_command (file, SFC_GET_BITRATE_MODE, NULL, 0) ;
+	exit_if_true (mode != -1,
+		"\n\nLine %d : SFC_GET_BITRATE_MODE on read returned %d, should be -1.\n\n", __LINE__, mode) ;
+	sf_close (file) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* bitrate_mode_test */
