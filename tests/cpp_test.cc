@@ -225,6 +225,11 @@ ceeplusplus_extra_test (void)
 
 	file = SndfileHandle (filename) ;
 
+	if (file)
+	{	printf ("\n\n%s %d : failed open should convert to false.\n\n", __func__, __LINE__) ;
+		exit (1) ;
+		} ;
+
 	error = file.error () ;
 	if (error == 0)
 	{	printf ("\n\n%s %d : error should not be zero.\n\n", __func__, __LINE__) ;

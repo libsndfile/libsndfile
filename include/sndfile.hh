@@ -108,7 +108,7 @@ class SndfileHandle
 		/* Mainly for debugging/testing. */
 		int refCount (void) const { return (p == SF_NULL) ? 0 : p->ref ; }
 
-		operator bool () const { return (p != SF_NULL) ; }
+		operator bool () const { return (p != SF_NULL && p->sf != SF_NULL) ; }
 
 		bool operator == (const SndfileHandle &rhs) const { return (p == rhs.p) ; }
 		bool operator != (const SndfileHandle &rhs) const { return !(*this == rhs); }
