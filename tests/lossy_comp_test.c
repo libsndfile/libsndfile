@@ -58,6 +58,7 @@ static	void	sdlcomp_test_double	(const char *filename, int filetype, int chan, d
 
 static void		read_raw_test (const char *filename, int filetype, int chan) ;
 static void		write_seek_test (const char *filename, int filetype, int chan) ;
+static void		read_past_end_test (const char *filename, int filetype) ;
 
 static	int		error_function (double data, double orig, double margin) ;
 static	int		decay_response (int k) ;
@@ -168,6 +169,8 @@ main (int argc, char *argv [])
 		sdlcomp_test_int	("msadpcm.wav", SF_FORMAT_WAV | SF_FORMAT_MS_ADPCM, 2, 0.36) ;
 		sdlcomp_test_float	("msadpcm.wav", SF_FORMAT_WAV | SF_FORMAT_MS_ADPCM, 2, 0.36) ;
 		sdlcomp_test_double	("msadpcm.wav", SF_FORMAT_WAV | SF_FORMAT_MS_ADPCM, 2, 0.36) ;
+
+		read_past_end_test	("msadpcm.wav", SF_FORMAT_WAV | SF_FORMAT_MS_ADPCM) ;
 
 		test_count++ ;
 		} ;
@@ -2510,6 +2513,62 @@ write_seek_test (const char *filename, int filetype, int channels)
 	unlink (filename) ;
 	printf ("ok\n") ;
 } /* write_seek_test */
+
+static void
+read_past_end_test (const char *filename, int filetype)
+{	SNDFILE		*file ;
+	SF_INFO		sfinfo ;
+	sf_count_t	count, seekpos ;
+	/* The ADPCM codecs convert from short in chunks of this many items. */
+	const sf_count_t	readlen = 4096 ;
+
+	get_unique_test_name (&filename, LCT_TEST_PREFIX) ;
+	print_test_name ("read_past_end_test", filename) ;
+
+	memset (&orig_buffer, 0, sizeof (orig_buffer)) ;
+
+	sfinfo.samplerate	= SAMPLE_RATE ;
+	sfinfo.frames		= 0 ;
+	sfinfo.channels		= 1 ;
+	sfinfo.format		= filetype ;
+
+	file = test_open_file_or_die (filename, SFM_WRITE, &sfinfo, SF_FALSE, __LINE__) ;
+	test_write_short_or_die (file, 0, orig_buffer.s, 2 * readlen, __LINE__) ;
+	sf_close (file) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	file = test_open_file_or_die (filename, SFM_READ, &sfinfo, SF_FALSE, __LINE__) ;
+	seekpos = sfinfo.frames - readlen ;
+
+	sf_seek (file, seekpos, SEEK_SET) ;
+	if ((count = sf_read_short (file, data_buffer.s, BUFFER_SIZE)) != readlen)
+	{	printf ("\n\nLine %d : sf_read_short returned %" PRId64 ", should be %" PRId64 ".\n", __LINE__, count, readlen) ;
+		exit (1) ;
+		} ;
+
+	sf_seek (file, seekpos, SEEK_SET) ;
+	if ((count = sf_read_int (file, data_buffer.i, BUFFER_SIZE)) != readlen)
+	{	printf ("\n\nLine %d : sf_read_int returned %" PRId64 ", should be %" PRId64 ".\n", __LINE__, count, readlen) ;
+		exit (1) ;
+		} ;
+
+	sf_seek (file, seekpos, SEEK_SET) ;
+	if ((count = sf_read_float (file, data_buffer.f, BUFFER_SIZE)) != readlen)
+	{	printf ("\n\nLine %d : sf_read_float returned %" PRId64 ", should be %" PRId64 ".\n", __LINE__, count, readlen) ;
+		exit (1) ;
+		} ;
+
+	sf_seek (file, seekpos, SEEK_SET) ;
+	if ((count = sf_read_double (file, data_buffer.d, BUFFER_SIZE)) != readlen)
+	{	printf ("\n\nLine %d : sf_read_double returned %" PRId64 ", should be %" PRId64 ".\n", __LINE__, count, readlen) ;
+		exit (1) ;
+		} ;
+
+	sf_close (file) ;
+
+	unlink (filename) ;
+	printf ("ok\n") ;
+} /* read_past_end_test */
 
 /*========================================================================================
 **	Auxiliary functions
