@@ -344,20 +344,21 @@ AS_IF([test -n "$PKG_CONFIG"], [
 		AS_IF([test "x$enable_mpeg" = "xno"], [
 				AC_MSG_WARN([[*** MPEG (Lame/MPG123) disabled. ***]])
 			], [
-				AC_CHECK_HEADER(lame/lame.h,
-								lame_header_found="yes",
-								lame_header_found="no")
-				AC_SEARCH_LIBS(lame_set_VBR_q, [lame mp3lame], [lame_lib_found="yes"], [lame_lib_found="no"])
-				AS_IF([test "x$lame_lib_found$lame_header_found" = "xyesyes"], [
-						ac_cv_lame="yes"
-					], [
-						AC_MSG_WARN([["MPEG support selected but external Lame library cannot be found.]])
-					])
-
 				PKG_CHECK_MOD_VERSION([MPG123], [libmpg123 >= 1.25.10], [
 						ac_cv_mpg123="yes"
 					], [
 						AC_MSG_WARN([["MPEG support selected but external MPG123 library cannot be found.]])
+					])
+
+				AC_CHECK_HEADER(lame/lame.h,
+								lame_header_found="yes",
+								lame_header_found="no")
+				dnl A static libmp3lame can depend on libmpg123.
+				AC_SEARCH_LIBS(lame_set_VBR_q, [lame mp3lame], [lame_lib_found="yes"], [lame_lib_found="no"], [$MPG123_LIBS])
+				AS_IF([test "x$lame_lib_found$lame_header_found" = "xyesyes"], [
+						ac_cv_lame="yes"
+					], [
+						AC_MSG_WARN([["MPEG support selected but external Lame library cannot be found.]])
 					])
 
 				AS_IF([test "x$ac_cv_lame$ac_cv_mpg123" = "xyesyes"], [
