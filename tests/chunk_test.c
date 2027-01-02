@@ -273,6 +273,11 @@ multichunk_test_helper (const char *filename, int format, const char * testdata 
 			"\n\nLine %d : testdata[%d] '%s' : Bad chunk length %u (previous length %u)\n\n", __LINE__, (int) i, testdata [i], chunk_info.datalen, length_before [i]
 			) ;
 
+		exit_if_true (
+			chunk_info.id_size != 4 || memcmp ("Test", chunk_info.id, 4) != 0,
+			"\n\nLine %d : testdata[%d] '%s' : Bad chunk id size %u or id %.4s\n\n", __LINE__, (int) i, testdata [i], chunk_info.id_size, chunk_info.id
+			) ;
+
 		chunk_info.data = malloc (chunk_info.datalen) ;
 		err = sf_get_chunk_data (iterator, &chunk_info) ;
 		exit_if_true (
