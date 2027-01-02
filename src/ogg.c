@@ -325,8 +325,8 @@ ogg_stream_next_page (SF_PRIVATE *psf, OGG_PRIVATE *odata)
 	for ( ; ; )
 	{	nn = ogg_sync_next_page (psf, &odata->opage, -1, NULL) ;
 		if (nn == 0)
-		{	psf_log_printf (psf, "Ogg : File ended unexpectedly without an End-Of-Stream flag set.\n") ;
-			odata->eos = 1 ;
+		{	/* A growing virtual file may provide more data on a later read. */
+			psf_log_printf (psf, "Ogg : File ended unexpectedly without an End-Of-Stream flag set.\n") ;
 			}
 		if (nn <= 0)
 			return nn ;
