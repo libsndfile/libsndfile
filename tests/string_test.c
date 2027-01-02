@@ -50,6 +50,7 @@ static void	string_rdwr_grow_test (const char *filename, int typemajor) ;
 static void	string_header_update (const char *filename, int typemajor) ;
 
 static void	software_string_test (const char *filename) ;
+static void	wav_lowercase_tracknumber_test (void) ;
 static void	aiff_appl_string_test (const char *filename) ;
 
 static int str_count (const char * haystack, const char * needle) ;
@@ -92,6 +93,7 @@ main (int argc, char *argv [])
 		string_short_rdwr_test ("short_rdwr.rifx", SF_ENDIAN_BIG | SF_FORMAT_WAV) ;
 
 		software_string_test ("software_string.wav") ;
+		wav_lowercase_tracknumber_test () ;
 		test_count++ ;
 		} ;
 
@@ -780,6 +782,51 @@ software_string_test (const char *filename)
 	unlink (filename) ;
 	puts ("ok") ;
 } /* software_string_test */
+
+/* Some programs write the LIST INFO track tag in lower case. */
+static void
+wav_lowercase_tracknumber_test (void)
+{	const char *filename = "lowercase_itrk.wav" ;
+	SNDFILE *file ;
+	SF_INFO info ;
+	short data [16] ;
+	FILE *raw ;
+	char buffer [1024] ;
+	size_t len, k ;
+	const char *result ;
+
+	print_test_name (__func__, filename) ;
+
+	memset (data, 0, sizeof (data)) ;
+	sf_info_setup (&info, SF_FORMAT_WAV | SF_FORMAT_PCM_16, 44100, 1) ;
+	file = test_open_file_or_die (filename, SFM_WRITE, &info, SF_TRUE, __LINE__) ;
+	exit_if_true (sf_set_string (file, SF_STR_TRACKNUMBER, "42"),
+		"\n\nLine %d : sf_set_string failed : %s\n", __LINE__, sf_strerror (file)) ;
+	sf_writef_short (file, data, ARRAY_LEN (data)) ;
+	sf_close (file) ;
+
+	raw = fopen (filename, "r+b") ;
+	exit_if_true (raw == NULL, "\n\nLine %d : could not reopen '%s'.\n", __LINE__, filename) ;
+	len = fread (buffer, 1, sizeof (buffer), raw) ;
+	for (k = 0 ; k + 4 <= len ; k++)
+	{	if (memcmp (buffer + k, "ITRK", 4) == 0)
+		{	fseek (raw, (long) k, SEEK_SET) ;
+			fwrite ("itrk", 1, 4, raw) ;
+			break ;
+			} ;
+		} ;
+	fclose (raw) ;
+	exit_if_true (k + 4 > len, "\n\nLine %d : ITRK chunk not found in '%s'.\n", __LINE__, filename) ;
+
+	file = test_open_file_or_die (filename, SFM_READ, &info, SF_TRUE, __LINE__) ;
+	result = sf_get_string (file, SF_STR_TRACKNUMBER) ;
+	exit_if_true (result == NULL || strcmp (result, "42") != 0,
+		"\n\nLine %d : SF_STR_TRACKNUMBER should be '42', got '%s'.\n", __LINE__, NULL_PRINTF_CHECK (result)) ;
+	sf_close (file) ;
+
+	unlink (filename) ;
+	puts ("ok") ;
+} /* wav_lowercase_tracknumber_test */
 
 /* AIFF file holding 'COMM', 'NAME' ("Title string"), an 'APPL' chunk with
 ** signature 'abcd' and the 4 byte name "Soft", and 'SSND'.

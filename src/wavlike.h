@@ -55,6 +55,9 @@
 #define IAUT_MARKER		MAKE_MARKER ('I', 'A', 'U', 'T')
 #define ITRK_MARKER		MAKE_MARKER ('I', 'T', 'R', 'K')
 
+/* Some writers, such as GoldWave, use the lower case form of the track tag. */
+#define itrk_MARKER		MAKE_MARKER ('i', 't', 'r', 'k')
+
 #define exif_MARKER		MAKE_MARKER ('e', 'x', 'i', 'f')
 #define ever_MARKER		MAKE_MARKER ('e', 'v', 'e', 'r')
 #define etim_MARKER		MAKE_MARKER ('e', 't', 'i', 'm')
